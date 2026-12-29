@@ -8,6 +8,26 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<script data-view-init>
+/* Visual upgrade: apply saved view preferences before first paint. */
+(function () {
+  var theme = 'system', fontSize = 16, presentation = false;
+  try {
+    theme = localStorage.getItem('utc2852.theme') || 'system';
+    fontSize = parseInt(localStorage.getItem('utc2852.codeFontSize') || '16', 10);
+    presentation = localStorage.getItem('utc2852.presentation') === 'true';
+  } catch (e) { /* storage unavailable: defaults apply */ }
+  if (!(fontSize >= 13 && fontSize <= 19)) fontSize = 16;
+  if (['system','light','dark','contrast','paper','ocean','forest','sepia'].indexOf(theme) === -1) theme = 'system';
+  var resolved = theme === 'system'
+    ? (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+    : theme;
+  document.documentElement.dataset.theme = resolved;
+  document.documentElement.dataset.themeChoice = theme;
+  document.documentElement.dataset.presentation = presentation ? 'true' : 'false';
+  document.documentElement.style.setProperty('--code-size', fontSize + 'px');
+})();
+</script>
 <style>
 
 :root {
@@ -480,6 +500,210 @@ html, body { height: 100%; }
   .editor-grid { min-height: 0; }
   .editor-grid .code-body { height: auto; min-height: 0; }
 }
+
+/* ===== Visual upgrade 2026-12-29: visibility, themes, presentation =====
+   Interpreter logic untouched. Desktop-first (Windows/Mac); existing
+   narrow-screen rules above remain as a safety net. */
+:root {
+  --code-size: 16px;
+  --output-size: 15px;
+  --bg: #e9eff3; --surface: #ffffff; --surface-2: #f4f7f9;
+  --ink: #16283d; --muted: #3f556e; --line: #c3d0da;
+  --accent: #0f6b72; --accent-ink: #ffffff; --accent-hover: #0a5258;
+  --code-bg: #ffffff; --gutter-bg: #f2f5f7; --line-num: #46586c;
+  --tok-keyword: #0b4f9e; --tok-variable: #312e81; --tok-string: #00693c;
+  --tok-number: #8f4300; --tok-operator: #9d174d; --tok-comment: #46586c;
+  --error: #a61c1c; --success: #0b6b45; --warn: #7a4a00;
+  --status-bg: #e6edf2; --focus: #0b4f9e; --caret: #0f6b72;
+  --selection: rgba(15,107,114,.22);
+}
+html[data-theme="dark"] {
+  --bg: #0a121b; --surface: #16222f; --surface-2: #1b2a3a;
+  --ink: #eef4f8; --muted: #bcd0de; --line: #3a4f63;
+  --accent: #35b6bc; --accent-ink: #03272b; --accent-hover: #5cc8ce;
+  --code-bg: #111c28; --gutter-bg: #0c141d; --line-num: #b3c4d4;
+  --tok-keyword: #7cc4ff; --tok-variable: #d9b3ff; --tok-string: #7ce3a8;
+  --tok-number: #ffb86b; --tok-operator: #ff9ecb; --tok-comment: #b3c4d4;
+  --error: #ff8a80; --success: #69f0ae; --warn: #ffd27c;
+  --status-bg: #22344a; --focus: #7cc4ff; --caret: #35b6bc;
+  --selection: rgba(53,182,188,.35);
+}
+html[data-theme="contrast"] {
+  --bg: #000000; --surface: #000000; --surface-2: #000000;
+  --ink: #ffffff; --muted: #f0f0f0; --line: #ffffff;
+  --accent: #ffff00; --accent-ink: #000000; --accent-hover: #ffff66;
+  --code-bg: #000000; --gutter-bg: #000000; --line-num: #ffffff;
+  --tok-keyword: #00e5ff; --tok-variable: #ffffff; --tok-string: #00ff88;
+  --tok-number: #ffff00; --tok-operator: #ff8aff; --tok-comment: #e0e0e0;
+  --error: #ff5252; --success: #69f0ae; --warn: #ffff00;
+  --status-bg: #000000; --focus: #ffff00; --caret: #ffff00;
+  --selection: rgba(255,255,0,.45);
+}
+html[data-theme="paper"] {
+  --bg: #f3ead9; --surface: #fffaf0; --surface-2: #f7efdd;
+  --ink: #2b2118; --muted: #5c4a33; --line: #cbb894;
+  --accent: #8a4b0f; --accent-ink: #ffffff; --accent-hover: #6f3a0a;
+  --code-bg: #fffdf6; --gutter-bg: #f5ecd9; --line-num: #5c4a33;
+  --tok-keyword: #0b4f9e; --tok-variable: #312e81; --tok-string: #00693c;
+  --tok-number: #8f4300; --tok-operator: #9d174d; --tok-comment: #5c4a33;
+  --error: #a61c1c; --success: #0b6b45; --warn: #7a4a00;
+  --status-bg: #f1e6cf; --focus: #0b4f9e; --caret: #8a4b0f;
+  --selection: rgba(138,75,15,.22);
+}
+html[data-theme="ocean"] {
+  --bg: #04182e; --surface: #0a2748; --surface-2: #0e3159;
+  --ink: #eaf6ff; --muted: #bcd9f2; --line: #2e5a86;
+  --accent: #38c6d9; --accent-ink: #032630; --accent-hover: #63d6e6;
+  --code-bg: #06203d; --gutter-bg: #051a30; --line-num: #a9cbe8;
+  --tok-keyword: #7cc4ff; --tok-variable: #d9b3ff; --tok-string: #7ce3a8;
+  --tok-number: #ffb86b; --tok-operator: #ff9ecb; --tok-comment: #a9cbe8;
+  --error: #ff8a80; --success: #69f0ae; --warn: #ffd27c;
+  --status-bg: #0d335c; --focus: #7cc4ff; --caret: #38c6d9;
+  --selection: rgba(56,198,217,.35);
+}
+html[data-theme="forest"] {
+  --bg: #071a10; --surface: #0f2b1a; --surface-2: #143620;
+  --ink: #eef7ee; --muted: #c2ddc6; --line: #35684a;
+  --accent: #5fd68a; --accent-ink: #06240f; --accent-hover: #86e5a8;
+  --code-bg: #0a2113; --gutter-bg: #081a0f; --line-num: #b5d6ba;
+  --tok-keyword: #7cc4ff; --tok-variable: #d9b3ff; --tok-string: #7ce3a8;
+  --tok-number: #ffb86b; --tok-operator: #ff9ecb; --tok-comment: #b5d6ba;
+  --error: #ff8a80; --success: #69f0ae; --warn: #ffd27c;
+  --status-bg: #143a22; --focus: #7cc4ff; --caret: #5fd68a;
+  --selection: rgba(95,214,138,.35);
+}
+html[data-theme="sepia"] {
+  --bg: #f0e0c0; --surface: #f7ead2; --surface-2: #f2e2c2;
+  --ink: #3a2410; --muted: #5f4126; --line: #c2a06b;
+  --accent: #7c3f0e; --accent-ink: #ffffff; --accent-hover: #633008;
+  --code-bg: #fbf0da; --gutter-bg: #f2e2c2; --line-num: #5f4126;
+  --tok-keyword: #0b4f9e; --tok-variable: #312e81; --tok-string: #00693c;
+  --tok-number: #8f4300; --tok-operator: #9d174d; --tok-comment: #5f4126;
+  --error: #a61c1c; --success: #0b6b45; --warn: #7a4a00;
+  --status-bg: #f0dcb2; --focus: #0b4f9e; --caret: #7c3f0e;
+  --selection: rgba(124,63,14,.25);
+}
+html[data-presentation="true"] { --code-size: 21px !important; --output-size: 20px; }
+body, .editor-section { background: var(--bg); color: var(--ink); }
+.editor-shell { background: var(--surface); border-color: var(--line); }
+.app-title { background: var(--surface); color: var(--ink); font-size: 19px; }
+html[data-presentation="true"] .app-title { font-size: 23px; }
+.editor-toolbar, .editor-footer, .view-toolbar { background: var(--surface); border-color: var(--line); color: var(--ink); }
+.editor-toolbar { flex-wrap: wrap; }
+.view-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; padding: 8px 18px; border-bottom: 1px solid var(--line); font-size: 13px; }
+.view-toolbar .view-group { display: inline-flex; align-items: center; gap: 7px; }
+.view-toolbar label { font-weight: 600; color: var(--ink); }
+.view-select { font: inherit; font-size: 13px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface); color: var(--ink); }
+.btn { font-size: 13.5px; }
+.btn-primary { background: var(--accent); color: var(--accent-ink); }
+.btn-primary:hover { background: var(--accent-hover); color: var(--accent-ink); }
+.btn-ghost { color: var(--ink); background: var(--surface); border-color: var(--line); }
+.btn-ghost:hover { background: var(--surface-2); border-color: var(--muted); }
+.btn[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.program-file-name { background: var(--surface); color: var(--ink); border-color: var(--line); font-size: 13px; }
+.file-ext, .file-name, .status-text { color: var(--muted); font-size: 12.5px; }
+.file-icon { color: var(--accent); background: var(--surface-2); }
+html[data-theme="contrast"] .file-icon { color: var(--ink); }
+.code-head, .output-head { background: var(--surface-2); color: var(--ink); border-color: var(--line); font-size: 12px; }
+.code-head span:last-child { color: var(--muted); }
+html[data-presentation="true"] .code-head, html[data-presentation="true"] .output-head { font-size: 14px; }
+.code-side, .output-side, .output-body { background: var(--surface); border-color: var(--line); }
+.editor-canvas { background: var(--code-bg); }
+.line-numbers { background: var(--gutter-bg); color: var(--line-num); font-size: var(--code-size); line-height: 1.65; padding: 16px 12px 16px 0; font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace; }
+.highlight-layer, .code-input { font-size: var(--code-size); line-height: 1.65; padding: 16px 18px; font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace; }
+.highlight-layer { color: var(--ink); }
+.code-input { caret-color: var(--caret); }
+.code-input::selection { background: var(--selection); }
+.tok-keyword { color: var(--tok-keyword); font-weight: 700; }
+.tok-variable { color: var(--tok-variable); }
+.tok-string { color: var(--tok-string); }
+.tok-number { color: var(--tok-number); }
+.tok-operator { color: var(--tok-operator); }
+.tok-comment { color: var(--tok-comment); font-style: italic; }
+.output-terminal { background: var(--code-bg); border-color: var(--line); color: var(--ink); font-size: var(--output-size); line-height: 1.65; font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace; }
+.output-placeholder { color: var(--muted); }
+.runtime-error { color: var(--error); }
+.output-side > .variables { background: var(--surface-2); border-color: var(--line); }
+.variables-title, .problems-head { color: var(--ink); font-size: 12px; }
+.variables-title span { color: var(--muted); }
+.var-chip { background: var(--surface); border-color: var(--line); color: var(--ink); font-size: 12.5px; }
+.var-chip strong { color: var(--tok-variable); }
+.output-side > .problems-panel { background: var(--surface); border-color: var(--line); }
+.problems-head { border-color: var(--line); }
+.problems-content { color: var(--success); font-size: 13.5px; }
+.problems-content.has-error { color: var(--error); }
+html[data-presentation="true"] .problems-content { font-size: 16px; }
+.program-status { border: 1.5px solid currentColor; font-size: 12px; }
+.status-ready { color: var(--muted); background: var(--status-bg); }
+.status-running { color: var(--warn); background: var(--status-bg); }
+.status-complete { color: var(--success); background: var(--status-bg); }
+.status-error { color: var(--error); background: var(--status-bg); }
+.status-ready::before { content: "\25CB  "; }
+.status-running::before { content: "\25D0  "; }
+.status-complete::before { content: "\2713  "; }
+.status-error::before { content: "\26A0  "; }
+.output-head .live-dot { background: var(--success); box-shadow: none; }
+.status-text::before { background: var(--success); }
+.status-text.error { color: var(--error); }
+.status-text.error::before { background: var(--error); }
+.inline-input-form { background: var(--surface-2); border-color: var(--line); }
+.inline-input-form label { color: var(--ink); font-size: 14px; }
+.inline-input-form input { background: var(--surface); color: var(--ink); border-color: var(--muted); font-size: 15px; }
+.inline-input-form button { background: var(--accent); color: var(--accent-ink); }
+.input-history-entry { background: var(--surface-2); border-left-color: var(--accent); }
+.input-history-entry strong { color: var(--ink); }
+.input-history-entry .input-value { color: var(--ink); }
+.inline-input-error { color: var(--error); }
+.credits-footer { color: var(--muted); }
+.credits-link { color: var(--accent); }
+html[data-theme="dark"] .credits-link, html[data-theme="contrast"] .credits-link, html[data-theme="ocean"] .credits-link, html[data-theme="forest"] .credits-link { color: var(--tok-keyword); }
+.credits-dialog, .reset-dialog { background: var(--surface); color: var(--ink); border-color: var(--line); }
+.credits-dialog a { color: var(--tok-keyword); }
+.credits-dialog .credits-copyright { color: var(--muted); border-color: var(--line); }
+.credits-dialog .credits-close { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.reset-dialog p { color: var(--muted); }
+.reset-dialog .reset-cancel { background: var(--surface); color: var(--ink); border-color: var(--line); }
+.reset-dialog .reset-optout input { accent-color: var(--accent); }
+button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, a:focus-visible, [tabindex]:focus-visible {
+  outline: 3px solid var(--focus); outline-offset: 2px;
+}
+.code-input:focus-visible { outline-offset: -3px; }
+
+html[data-presentation="true"] .output-terminal { font-size: 20px !important; }
+html[data-presentation="true"] .var-chip { font-size: 15px; }
+@media (max-width: 900px) {
+  html, body { height: auto; }
+  .site-shell { height: auto; min-height: 100dvh; overflow: visible; }
+  .editor-grid { height: auto; overflow: visible; }
+  .editor-grid .code-body { height: 320px; flex: none; }
+  .editor-grid .output-side { height: 420px; }
+}
+/* Fix round: in-page example confirmation, highlight fallback, Credits tab order. */
+.site-shell > main { order: 1; }
+.credits-footer { order: 2; }
+.editor-canvas.highlight-fallback .highlight-layer { visibility: hidden; }
+.editor-canvas.highlight-fallback .code-input { color: var(--ink); -webkit-text-fill-color: var(--ink); }
+.editor-canvas:has(> .highlight-layer:empty) .code-input { color: var(--ink); -webkit-text-fill-color: var(--ink); }
+.btn:disabled { opacity: .45; cursor: not-allowed; }
+.example-dialog { width: min(440px, calc(100vw - 32px)); border: 1px solid var(--line); border-radius: 14px; padding: 26px; background: var(--surface); color: var(--ink); box-shadow: 0 20px 60px #142b3b38; font: 14px/1.6 'Poppins', Arial, sans-serif; }
+.example-dialog::backdrop { background: #10283899; }
+.example-dialog h2 { font-size: 20px; margin: 0 0 8px; }
+.example-dialog p { margin: 0 0 18px; color: var(--muted); }
+.example-dialog .example-actions { display: flex; justify-content: flex-end; gap: 10px; }
+.example-dialog .example-actions button { border-radius: 8px; padding: 10px 18px; font: 600 13px 'Poppins', Arial, sans-serif; cursor: pointer; }
+.example-dialog .example-cancel { border: 1px solid var(--line); color: var(--ink); background: var(--surface); }
+.example-dialog .example-confirm { border: 1px solid var(--accent); color: var(--accent-ink); background: var(--accent); }
+.example-dialog button:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.print-area { display: none; }
+@media print {
+  body { background: #fff; }
+  .site-shell, .credits-footer, dialog { display: none !important; }
+  .print-area { display: block; color: #000; font-family: Arial, sans-serif; padding: 24px; }
+  .print-area h1 { font-size: 18px; margin: 0 0 16px; }
+  .print-area h2 { font-size: 14px; margin: 18px 0 8px; }
+  .print-area pre { font-family: ui-monospace, Consolas, monospace; font-size: 12.5px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; border: 1px solid #999; padding: 12px; }
+}
+
 </style>
 </head>
 <body>
@@ -506,18 +730,38 @@ const icon = {
 const app = document.querySelector('#app');
 app.innerHTML = `
   <div class="site-shell">
+    <footer class="credits-footer"><button type="button" id="creditsLink" class="credits-link" aria-haspopup="dialog">Credits</button> · Alfred Ong, Acacia College, 2026. All Rights Reserved</footer>
 <main id="top">
 <section class="editor-section" id="editor">
         <div class="container">
 <div class="editor-shell">
             <div class="app-title">UTC2852: Pseudocode Runner</div>
             <div class="editor-toolbar">
-              <div class="toolbar-left"><span class="file-icon">${icon.file}</span><input id="programFileName" class="program-file-name" value="index" aria-label="Program filename" title="Edit filename" /><span class="file-ext">.txt</span><button class="btn btn-ghost btn-small" id="saveTxtBtn" title="Download pseudocode as text">Save .txt</button><button class="btn btn-ghost btn-small" id="importTxtBtn" title="Import pseudocode text">Import .txt</button><input id="importTxtInput" type="file" accept=".txt,text/plain" hidden /></div>
-              <div class="toolbar-actions">
+              <div class="toolbar-left"><span class="file-icon">${icon.file}</span><input id="programFileName" class="program-file-name" value="index" aria-label="Program filename" title="Edit filename" /><span class="file-ext">.txt</span><button class="btn btn-ghost btn-small" id="saveTxtBtn" title="Download pseudocode as text">Save .txt</button><button class="btn btn-ghost btn-small" id="importTxtBtn" title="Import pseudocode text">Import .txt</button><input id="importTxtInput" type="file" accept=".txt,text/plain" hidden /><label for="exampleSelect" class="view-label">Examples</label><select id="exampleSelect" class="view-select" aria-label="Load an example program"><option value="">Choose an example…</option></select></div>
+              <div class="toolbar-actions"><button class="btn btn-ghost btn-small" id="copyOutputBtn" title="Copy the output transcript, including inputs">Copy output</button><button class="btn btn-ghost btn-small" id="printBtn" title="Print code and output">Print</button>
                 <button class="btn btn-ghost btn-small" id="resetBtn">${icon.reset} Reset</button>
                 <button class="btn btn-primary btn-small" id="runBtn">${icon.play} Run</button>
                 <button class="btn btn-ghost btn-small fullscreen-btn" id="fullscreenBtn" title="Open editor fullscreen">${icon.fullscreen}<span class="fullscreen-label">Fullscreen</span></button>
               </div>
+            </div>
+            <div class="view-toolbar" aria-label="View settings">
+              <span class="view-group"><label for="themeSelect">Theme</label>
+                <select id="themeSelect" class="view-select">
+                  <option value="system">System</option>
+                  <option value="light">Light</option>
+                  <option value="dark">Dark</option>
+                  <option value="contrast">High contrast</option>
+                  <option value="paper">Paper</option>
+                  <option value="ocean">Ocean</option>
+                  <option value="forest">Forest</option>
+                  <option value="sepia">Sepia</option>
+                </select></span>
+              <span class="view-group"><span id="fontSizeLabel"><strong>Code size</strong></span>
+                <button class="btn btn-ghost btn-small" id="fontDownBtn" aria-label="Decrease code font size">A−</button>
+                <span id="fontSizeValue" role="status" aria-labelledby="fontSizeLabel">16px</span>
+                <button class="btn btn-ghost btn-small" id="fontUpBtn" aria-label="Increase code font size">A+</button></span>
+              <span class="view-group">
+                <button class="btn btn-ghost btn-small" id="presentationBtn" aria-pressed="false" title="Large text for projector demonstration">Presentation mode</button></span>
             </div>
             <div class="editor-grid">
               <section class="code-side" aria-label="Pseudocode editor">
@@ -545,20 +789,25 @@ app.innerHTML = `
                 </section>
               </section>
             </div>
-            <div class="editor-footer"><span class="status-text" id="statusText">Ready</span><span class="file-name">Shift+Enter to run</span></div>
+            <div class="editor-footer"><span class="status-text" id="statusText">Ready</span><span class="file-name">Shift+Enter to run · Esc to leave editor</span></div>
           </div>
         </div>
       </section>
 
 
     </main>
-    <footer class="credits-footer"><button type="button" id="creditsLink" class="credits-link" aria-haspopup="dialog">Credits</button> · Alfred Ong, Acacia College, 2026. All Rights Reserved</footer>
 </div>
+<section id="printArea" class="print-area" aria-hidden="true"></section>
 <dialog id="resetDialog" class="reset-dialog" aria-labelledby="resetTitle" aria-describedby="resetDescription">
   <h2 id="resetTitle">Reset pseudocode runner?</h2>
   <p id="resetDescription">This will clear your current code, output, variables, and errors, and restore the welcome text. Save your code first if you want to keep it.</p>
   <label class="reset-optout"><input type="checkbox" id="resetNoPrompt" />Do not prompt me again</label>
   <div class="reset-actions"><button type="button" id="resetCancel" class="reset-cancel">Close</button><button type="button" id="resetConfirm" class="reset-confirm">Confirm</button></div>
+</dialog>
+<dialog id="exampleDialog" class="example-dialog" aria-labelledby="exampleTitle" aria-describedby="exampleDescription">
+  <h2 id="exampleTitle">Load this example?</h2>
+  <p id="exampleDescription">It will replace the code currently in the editor. Save your code first if you want to keep it.</p>
+  <div class="example-actions"><button type="button" id="exampleCancel" class="example-cancel">Keep my code</button><button type="button" id="exampleConfirm" class="example-confirm">Load example</button></div>
 </dialog>
 <dialog id="creditsDialog" class="credits-dialog" aria-labelledby="creditsTitle">
   <button type="button" class="credits-close" id="creditsClose" aria-label="Close credits">Close</button>
@@ -1805,6 +2054,367 @@ fullscreenBtn.addEventListener('click', async () => {
 });
 document.addEventListener('fullscreenchange', syncFullscreenState);
 
+
+
+/* ===== Visual upgrade controls: examples, copy/print, theme, font, presentation ===== */
+const EXAMPLE_PROGRAMS = [
+  { id: 'input-output', title: '1. Input and output', file: 'example-input-output', code:
+`// Ask for a name and age, then greet the user.
+DECLARE Name : STRING
+DECLARE Age : INTEGER
+OUTPUT "What is your name?"
+INPUT Name
+OUTPUT "How old are you?"
+INPUT Age
+OUTPUT "Hello ", Name, ". Next year you will be ", Age + 1, "."` },
+  { id: 'selection', title: '2. Selection (IF)', file: 'example-selection', code:
+`// Decide a grade from a mark.
+DECLARE Mark : INTEGER
+Mark <- 72
+IF Mark >= 70 THEN
+  OUTPUT "Distinction"
+ELSE
+  IF Mark >= 50 THEN
+    OUTPUT "Pass"
+  ELSE
+    OUTPUT "Try again"
+  ENDIF
+ENDIF` },
+  { id: 'loops', title: '3. Loops (FOR and WHILE)', file: 'example-loops', code:
+`// Add the numbers 1 to 10, then count down.
+DECLARE Total : INTEGER
+DECLARE Count : INTEGER
+Total <- 0
+FOR Count <- 1 TO 10
+  Total <- Total + Count
+NEXT Count
+OUTPUT "Total 1 to 10 is ", Total
+Count <- 3
+WHILE Count > 0
+  OUTPUT Count
+  Count <- Count - 1
+ENDWHILE
+OUTPUT "Go!"` },
+  { id: 'arrays', title: '4. Arrays', file: 'example-arrays', code:
+`// Store five scores and find the average.
+DECLARE Scores : ARRAY[1:5] OF INTEGER
+DECLARE Index : INTEGER
+DECLARE Total : INTEGER
+Scores[1] <- 65
+Scores[2] <- 78
+Scores[3] <- 82
+Scores[4] <- 59
+Scores[5] <- 91
+Total <- 0
+FOR Index <- 1 TO 5
+  Total <- Total + Scores[Index]
+NEXT Index
+OUTPUT "Average score is ", Total / 5` },
+  { id: 'procedures', title: '5. Procedures', file: 'example-procedures', code:
+`// A procedure prints a times table row.
+PROCEDURE TimesTable(Number : INTEGER)
+  DECLARE Count : INTEGER
+  FOR Count <- 1 TO 5
+    OUTPUT Number, " x ", Count, " = ", Number * Count
+  NEXT Count
+ENDPROCEDURE
+CALL TimesTable(7)` },
+  { id: 'functions', title: '6. Functions', file: 'example-functions', code:
+`// A function returns the area of a rectangle.
+FUNCTION Area(Width : REAL, Height : REAL) RETURNS REAL
+  RETURN Width * Height
+ENDFUNCTION
+DECLARE Result : REAL
+Result <- Area(6.5, 4)
+OUTPUT "Area is ", Result` },
+  { id: 'oop', title: '7. OOP (classes and objects)', file: 'example-oop', code:
+`// Objects: a Student holds three Module objects.
+CLASS Module
+    PRIVATE moduleCode : STRING
+    PRIVATE credits : INTEGER
+    PRIVATE grade : STRING
+
+    PUBLIC PROCEDURE NEW(code : STRING, cred : INTEGER, g : STRING)
+        moduleCode <-- code
+        credits <-- cred
+        grade <-- g
+    ENDPROCEDURE
+
+    PUBLIC FUNCTION IsPassed() RETURNS BOOLEAN
+        IF UCASE(grade) = "F" OR UCASE(grade) = "I" THEN
+            RETURN FALSE
+        ELSE
+            RETURN TRUE
+        ENDIF
+    ENDFUNCTION
+
+    PUBLIC FUNCTION GetCredits() RETURNS INTEGER
+        RETURN credits
+    ENDFUNCTION
+ENDCLASS
+
+
+CLASS Student
+    PRIVATE studentName : STRING
+    PRIVATE module1 : Module
+    PRIVATE module2 : Module
+    PRIVATE module3 : Module
+
+    PUBLIC PROCEDURE NEW(name : STRING, m1 : Module, m2 : Module, m3 : Module)
+        studentName <-- name
+        module1 <-- m1
+        module2 <-- m2
+        module3 <-- m3
+    ENDPROCEDURE
+
+    PUBLIC FUNCTION GetName() RETURNS STRING
+        RETURN studentName
+    ENDFUNCTION
+
+    PUBLIC FUNCTION TotalPassedCredits() RETURNS INTEGER
+        DECLARE total : INTEGER
+        total <-- 0
+
+        IF module1.IsPassed() = TRUE THEN
+            total <-- total + module1.GetCredits()
+        ENDIF
+
+        IF module2.IsPassed() = TRUE THEN
+            total <-- total + module2.GetCredits()
+        ENDIF
+
+        IF module3.IsPassed() = TRUE THEN
+            total <-- total + module3.GetCredits()
+        ENDIF
+
+        RETURN total
+    ENDFUNCTION
+ENDCLASS
+// --- Main body ---
+
+DECLARE name, code1, code2, code3, grade1, grade2, grade3 : STRING
+DECLARE credits1, credits2, credits3 : INTEGER
+DECLARE m1, m2, m3 : Module
+DECLARE Stu : Student
+
+OUTPUT "Student name:"
+INPUT name
+
+OUTPUT "Module 1 code:"
+INPUT code1
+OUTPUT "Module 1 credits:"
+INPUT credits1
+OUTPUT "Module 1 grade:"
+INPUT grade1
+
+OUTPUT "Module 2 code:"
+INPUT code2
+OUTPUT "Module 2 credits:"
+INPUT credits2
+OUTPUT "Module 2 grade:"
+INPUT grade2
+
+OUTPUT "Module 3 code:"
+INPUT code3
+OUTPUT "Module 3 credits:"
+INPUT credits3
+OUTPUT "Module 3 grade:"
+INPUT grade3
+
+m1 <-- NEW Module(code1, credits1, grade1)
+m2 <-- NEW Module(code2, credits2, grade2)
+m3 <-- NEW Module(code3, credits3, grade3)
+
+Stu <-- NEW Student(name, m1, m2, m3)
+
+OUTPUT Stu.GetName(), " has passed ", Stu.TotalPassedCredits(), " credit(s)."` }
+];
+/* Guarded so non-browser test harnesses with stub DOMs still load the interpreter. */
+if (document.documentElement && typeof getComputedStyle === 'function') {
+const exampleSelect = document.querySelector('#exampleSelect');
+for (const example of EXAMPLE_PROGRAMS) {
+  const option = document.createElement('option');
+  option.value = example.id;
+  option.textContent = example.title;
+  exampleSelect.appendChild(option);
+}
+const exampleDialog = document.querySelector('#exampleDialog');
+const exampleCancel = document.querySelector('#exampleCancel');
+const exampleConfirm = document.querySelector('#exampleConfirm');
+const editorCanvas = document.querySelector('.editor-canvas');
+let pendingExample = null;
+/* The textarea text is transparent and the highlight layer renders the code.
+   If highlighting ever leaves that layer empty, show the textarea text itself
+   so loaded or typed code can never be invisible. */
+function ensureCodeVisible() {
+  const highlightEmpty = !highlightLayer.textContent.trim();
+  const fallback = Boolean(codeInput.value.trim()) && highlightEmpty;
+  if (fallback) highlightLayer.textContent = codeInput.value;
+  editorCanvas.classList.toggle('highlight-fallback', fallback);
+}
+codeInput.addEventListener('input', ensureCodeVisible);
+function loadExample(example) {
+  codeInput.value = example.code;
+  fileNameInput.value = example.file;
+  interpreterState = null;
+  updateEditorView();
+  ensureCodeVisible();
+  renderState();
+  ensureCodeVisible();
+  scheduleLiveSyntax9618();
+  setStatus('Loaded example: ' + example.title);
+  codeInput.focus();
+}
+function closeExampleDialog() {
+  if (exampleDialog.open) exampleDialog.close();
+  exampleDialog.removeAttribute('open');
+}
+exampleSelect.addEventListener('change', () => {
+  const example = EXAMPLE_PROGRAMS.find(item => item.id === exampleSelect.value);
+  exampleSelect.value = '';
+  if (!example) return;
+  const current = codeInput.value.trim();
+  if (current && current !== starterCode.trim() && current !== example.code.trim()) {
+    /* In-page dialog, not window.confirm: native confirm is silently ignored
+       in sandboxed preview iframes without allow-modals, which made example
+       loading appear to do nothing. */
+    pendingExample = example;
+    document.querySelector('#exampleDescription').textContent =
+      'Load "' + example.title + '"? It will replace the code currently in the editor. Save your code first if you want to keep it.';
+    try { exampleDialog.showModal(); }
+    catch (e) { exampleDialog.setAttribute('open', ''); }
+    exampleCancel.focus();
+    return;
+  }
+  loadExample(example);
+});
+exampleCancel.addEventListener('click', () => {
+  pendingExample = null;
+  closeExampleDialog();
+  setStatus('Example not loaded. Your code is unchanged.');
+  exampleSelect.focus();
+});
+exampleConfirm.addEventListener('click', () => {
+  const example = pendingExample;
+  pendingExample = null;
+  closeExampleDialog();
+  if (example) loadExample(example);
+});
+exampleDialog.addEventListener('cancel', () => { pendingExample = null; });
+
+/* Transcript format: output lines in panel order, with each completed input
+   interleaved at the point it was entered as "Name: value". This matches the
+   output panel, which shows input-history entries between output lines. */
+function currentOutputText() {
+  if (!interpreterState) return '';
+  const history = interpreterState.inputHistory || [];
+  if (!interpreterState.output.length && !history.length) return '';
+  const lines = [];
+  for (let i = 0; i <= interpreterState.output.length; i++) {
+    for (const item of history.filter(entry => entry.outputIndex === i)) {
+      lines.push(item.name + ': ' + item.value);
+    }
+    if (i < interpreterState.output.length) lines.push(interpreterState.output[i]);
+  }
+  return lines.join('\n');
+}
+document.querySelector('#copyOutputBtn').addEventListener('click', async () => {
+  const text = currentOutputText();
+  if (!text) { setStatus('No output to copy yet. Run the program first.', true); return; }
+  try {
+    await navigator.clipboard.writeText(text);
+    setStatus('Output copied');
+  } catch (error) {
+    const helper = document.createElement('textarea');
+    helper.value = text;
+    helper.setAttribute('readonly', '');
+    helper.style.position = 'fixed';
+    helper.style.opacity = '0';
+    document.body.appendChild(helper);
+    helper.select();
+    let copied = false;
+    try { copied = document.execCommand('copy'); } catch (e) { copied = false; }
+    helper.remove();
+    setStatus(copied ? 'Output copied' : 'Copy failed. Select the output text and copy it manually.', !copied);
+  }
+});
+
+const printArea = document.querySelector('#printArea');
+function populatePrintArea() {
+  const output = currentOutputText();
+  printArea.innerHTML = '<h1>UTC2852 Pseudocode Runner</h1>'
+    + '<h2>Code</h2><pre>' + escapeHtml(codeInput.value) + '</pre>'
+    + '<h2>Output</h2><pre>' + escapeHtml(output || '(no output yet)') + '</pre>';
+}
+window.addEventListener('beforeprint', populatePrintArea);
+document.querySelector('#printBtn').addEventListener('click', () => {
+  populatePrintArea();
+  window.print();
+});
+
+const themeSelect = document.querySelector('#themeSelect');
+const fontSizeValue = document.querySelector('#fontSizeValue');
+const presentationBtn = document.querySelector('#presentationBtn');
+function storePreference(key, value) {
+  try { localStorage.setItem(key, value); } catch (e) { /* storage unavailable */ }
+}
+function resolveTheme(choice) {
+  if (choice !== 'system') return choice;
+  return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+}
+function applyTheme(choice) {
+  document.documentElement.dataset.themeChoice = choice;
+  document.documentElement.dataset.theme = resolveTheme(choice);
+  themeSelect.value = choice;
+  storePreference('utc2852.theme', choice);
+}
+themeSelect.addEventListener('change', () => applyTheme(themeSelect.value));
+if (window.matchMedia) {
+  const schemeQuery = window.matchMedia('(prefers-color-scheme: dark)');
+  const onSchemeChange = () => {
+    if (document.documentElement.dataset.themeChoice === 'system') {
+      document.documentElement.dataset.theme = resolveTheme('system');
+    }
+  };
+  if (schemeQuery.addEventListener) schemeQuery.addEventListener('change', onSchemeChange);
+}
+let codeFontSize = 16;
+try { codeFontSize = parseInt(localStorage.getItem('utc2852.codeFontSize') || '16', 10); } catch (e) { /* storage unavailable */ }
+if (!(codeFontSize >= 13 && codeFontSize <= 19)) codeFontSize = 16;
+function applyFontSize(size) {
+  codeFontSize = Math.max(13, Math.min(19, size));
+  document.documentElement.style.setProperty('--code-size', codeFontSize + 'px');
+  document.documentElement.style.setProperty('--output-size', Math.max(13, codeFontSize - 1) + 'px');
+  fontSizeValue.textContent = codeFontSize + 'px';
+  storePreference('utc2852.codeFontSize', String(codeFontSize));
+  syncEditorScroll();
+}
+document.querySelector('#fontDownBtn').addEventListener('click', () => applyFontSize(codeFontSize - 1));
+document.querySelector('#fontUpBtn').addEventListener('click', () => applyFontSize(codeFontSize + 1));
+const fontDownBtn = document.querySelector('#fontDownBtn');
+const fontUpBtn = document.querySelector('#fontUpBtn');
+function applyPresentation(on) {
+  document.documentElement.dataset.presentation = on ? 'true' : 'false';
+  presentationBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+  /* Code-size buttons set the non-presentation size; disable them while
+     presentation size is forced so the label cannot drift from the code. */
+  fontDownBtn.disabled = on;
+  fontUpBtn.disabled = on;
+  fontDownBtn.title = on ? 'Turn off presentation mode to change code size' : '';
+  fontUpBtn.title = on ? 'Turn off presentation mode to change code size' : '';
+  storePreference('utc2852.presentation', on ? 'true' : 'false');
+  syncEditorScroll();
+}
+presentationBtn.addEventListener('click', () => {
+  applyPresentation(document.documentElement.dataset.presentation !== 'true');
+});
+applyTheme(['system','light','dark','contrast','paper','ocean','forest','sepia'].includes(document.documentElement.dataset.themeChoice) ? document.documentElement.dataset.themeChoice : 'system');
+applyFontSize(codeFontSize);
+applyPresentation(document.documentElement.dataset.presentation === 'true');
+codeInput.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape') { event.preventDefault(); document.querySelector('#runBtn').focus(); }
+});
+}
 
 updateEditorView();
 renderState();

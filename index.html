@@ -736,12 +736,31 @@ class ExpressionParser {
   eat(value) { if (this.current().value === value) { this.index += 1; return true; } return false; }
   expect(value) { if (!this.eat(value)) throw new Error(`Expected ${value}`); }
   parse() { const value = this.parseOr(); if (this.current().type !== 'eof') throw new Error(`Unexpected token “${this.current().raw || this.current().value}”`); return value; }
-  parseOr() { let value = this.parseAnd(); while (this.current().value === 'OR') { this.index += 1; const right = this.parseAnd(); value = Boolean(value) || Boolean(right); } return value; }
-  parseAnd() { let value = this.parseCompare(); while (this.current().value === 'AND') { this.index += 1; const right = this.parseCompare(); value = Boolean(value) && Boolean(right); } return value; }
-  parseCompare() { let value = this.parseAdd(); while (['=', '<>', '<', '>', '<=', '>='].includes(this.current().value)) { const op = this.current().value; this.index += 1; const right = this.parseAdd(); if (op === '=') value = value === right; else if (op === '<>') value = value !== right; else if (op === '<') value = value < right; else if (op === '>') value = value > right; else if (op === '<=') value = value <= right; else value = value >= right; } return value; }
+  parseOr() { let value = this.parseAnd(); while (this.current().value === 'OR') { this.index += 1; const right = this.parseAnd(); if (typeof value !== 'boolean' || typeof right !== 'boolean') throw new Error('TypeError: OR requires BOOLEAN operands'); value = value || right; } return value; }
+  parseAnd() { let value = this.parseCompare(); while (this.current().value === 'AND') { this.index += 1; const right = this.parseCompare(); if (typeof value !== 'boolean' || typeof right !== 'boolean') throw new Error('TypeError: AND requires BOOLEAN operands'); value = value && right; } return value; }
+  parseCompare() {
+    const dateKey9618 = v => { const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(v); return m ? Number(m[3] + m[2] + m[1]) : null; };
+    let value = this.parseAdd();
+    while (['=', '<>', '<', '>', '<=', '>='].includes(this.current().value)) {
+      const op = this.current().value; this.index += 1; const right = this.parseAdd();
+      const dv = typeof value === 'string' && isValidDate9618(value) ? dateKey9618(value) : null;
+      const dr = typeof right === 'string' && isValidDate9618(right) ? dateKey9618(right) : null;
+      if (dv !== null && dr !== null) {
+        if (op === '=') value = dv === dr; else if (op === '<>') value = dv !== dr; else if (op === '<') value = dv < dr; else if (op === '>') value = dv > dr; else if (op === '<=') value = dv <= dr; else value = dv >= dr;
+        continue;
+      }
+      if (op === '=') value = value === right;
+      else if (op === '<>') value = value !== right;
+      else {
+        if (typeof value !== typeof right || (typeof value !== 'number' && typeof value !== 'string')) throw new Error(`TypeError: Cannot compare ${typeof value} and ${typeof right} with ${op}`);
+        if (op === '<') value = value < right; else if (op === '>') value = value > right; else if (op === '<=') value = value <= right; else value = value >= right;
+      }
+    }
+    return value;
+  }
   parseAdd() { let value = this.parseMultiply(); while (['+', '-'].includes(this.current().value)) { const op = this.current().value; this.index += 1; const right = this.parseMultiply(); value = op === '+' ? (typeof value === 'string' || typeof right === 'string' ? String(value) + String(right) : value + right) : value - right; } return value; }
   parseMultiply() { let value = this.parseUnary(); while (['*', '/', 'MOD', 'DIV'].includes(this.current().value)) { const op = this.current().value; this.index += 1; const right = this.parseUnary(); if (op === '*') value *= right; else if (op === '/') value /= right; else if (op === 'DIV') { if (right === 0) throw new Error('Division by zero'); value = Math.trunc(value / right); } else { if (right === 0) throw new Error('Division by zero'); value %= right; } } return value; }
-  parseUnary() { if (this.eat('NOT')) return !this.parseUnary(); if (this.eat('-')) return -this.parseUnary(); if (this.eat('+')) return +this.parseUnary(); return this.parsePrimary(); }
+  parseUnary() { if (this.eat('NOT')) { const v = this.parseUnary(); if (typeof v !== 'boolean') throw new Error('TypeError: NOT requires a BOOLEAN operand'); return !v; } if (this.eat('-')) return -this.parseUnary(); if (this.eat('+')) return +this.parseUnary(); return this.parsePrimary(); }
   parsePrimary() {
     const token = this.current();
     if (token.type === 'number' || token.type === 'string') { this.index += 1; return token.value; }
@@ -767,12 +786,12 @@ function callBuiltin(name, a) {
     case 'LENGTH': return a[0]?.__array ? a[0].bounds.reduce((n,b)=>n*(b[1]-b[0]+1),1) : String(a[0]).length;
     case 'UCASE': return String(a[0]).toUpperCase();
     case 'LCASE': return String(a[0]).toLowerCase();
-    case 'MID': case 'SUBSTRING': return String(a[0]).slice(Number(a[1])-1, Number(a[1])-1+Number(a[2]));
-    case 'LEFT': return String(a[0]).slice(0, Number(a[1]));
-    case 'RIGHT': return String(a[0]).slice(-Number(a[1]));
+    case 'MID': case 'SUBSTRING': { const start = Number(a[1]), len = Number(a[2]); if (!Number.isInteger(start) || start < 1 || !Number.isInteger(len) || len < 0) throw new Error(`${name} requires positive 1-based start and non-negative integer length`); return String(a[0]).slice(start-1, start-1+len); }
+    case 'LEFT': { const n = Number(a[1]); if (!Number.isInteger(n) || n < 0) throw new Error('LEFT requires a non-negative integer count'); return n === 0 ? '' : String(a[0]).slice(0, n); }
+    case 'RIGHT': { const n = Number(a[1]); if (!Number.isInteger(n) || n < 0) throw new Error('RIGHT requires a non-negative integer count'); return n === 0 ? '' : String(a[0]).slice(-n); }
     case 'INT': return Math.floor(Number(a[0]));
     case 'ROUND': return Number(Number(a[0]).toFixed(Number(a[1])));
-    case 'RAND': return Math.random()*Number(a[0]);
+    case 'RAND': { const x = Number(a[0]); if (!Number.isFinite(x) || x <= 0) throw new Error('RAND requires a positive numeric upper bound'); return Math.random()*x; }
     case 'NUM_TO_STR': return String(a[0]);
     case 'STR_TO_NUM': { const n = Number(a[0]); if (!Number.isFinite(n)) throw new Error('Invalid numeric string'); return n; }
     case 'ASC': return String(a[0]).charCodeAt(0);
@@ -869,9 +888,9 @@ function executeInstruction(state) {
     if (constant) {
       const [, name, literal] = constant;
       if (Object.keys(state.vars).some(k => k.toUpperCase() === name.toUpperCase())) throw new Error(`Duplicate identifier ${name}`);
-      if (!/^(?:-?\d+(?:\.\d+)?|TRUE|FALSE|"[^"]*"|'[^']*')$/i.test(literal.trim())) throw new Error('CONSTANT must use a literal value');
+      if (!/^(?:-?\d+(?:\.\d+)?|TRUE|FALSE|"[^"]*"|'[^']*'|\d{1,2}\/\d{1,2}\/\d{4})$/i.test(literal.trim())) throw new Error('CONSTANT must use a literal value');
       state.vars[name] = evaluateExpression(literal, state.vars);
-      state.constants.add(name); state.pc++; return;
+      state.constants.add(name.toUpperCase()); state.pc++; return;
     }
     if (upper === 'ELSE') { state.pc = (state.endifFor[state.pc] ?? state.pc) + 1; return; }
     if (upper.startsWith('WHILE ')) {
@@ -898,11 +917,12 @@ function executeInstruction(state) {
     if (upper === 'ENDIF') { state.pc += 1; return; }
     const forMatch = line.match(/^FOR\s+([A-Za-z_]\w*)\s*(?:←|<-|=)\s*(.+?)\s+TO\s+(.+?)(?:\s+STEP\s+(.+))?$/i);
     if (forMatch) {
-      const [, name, startSource, endSource, stepSource] = forMatch;
-      const start = Number(evaluateExpression(startSource, state.vars));
-      const end = Number(evaluateExpression(endSource, state.vars));
-      const step = stepSource ? Number(evaluateExpression(stepSource, state.vars)) : 1;
-      if (!Number.isFinite(start) || !Number.isFinite(end) || !Number.isFinite(step) || step === 0) { throwRuntime(state, 'FOR bounds and STEP must be valid numbers'); return; }
+      const [, rawName, startSource, endSource, stepSource] = forMatch;
+      const name = findKey9618(state.vars, rawName) || rawName;
+      const start = evaluateExpression(startSource, state.vars);
+      const end = evaluateExpression(endSource, state.vars);
+      const step = stepSource ? evaluateExpression(stepSource, state.vars) : 1;
+      if (!Number.isInteger(start) || !Number.isInteger(end) || !Number.isInteger(step) || step === 0) { throwRuntime(state, 'FOR bounds and STEP must be valid integers'); return; }
       state.vars[name] = start;
       const frame = { name, forLine: state.pc, nextLine: state.nextFor[state.pc], end, step };
       state.loops.push(frame);
@@ -926,17 +946,19 @@ function executeInstruction(state) {
     }
     const inputMatch = line.match(/^INPUT\s+([A-Za-z_]\w*)$/i);
     if (inputMatch) {
-      const [, name] = inputMatch;
-      if (!Object.prototype.hasOwnProperty.call(state.vars, name)) { throwRuntime(state, `Variable “${name}” has not been declared`); return; }
+      const name = findKey9618(state.vars, inputMatch[1]);
+      if (!name) { throwRuntime(state, `Variable “${inputMatch[1]}” has not been declared`); return; }
       state.pendingInput = { name, line: state.activeLine };
       return;
     }
     const assignment = line.match(/^([A-Za-z_]\w*)\s*(?:←|<-|=)\s*(.+)$/);
     if (assignment) {
-      const [, name, expression] = assignment;
-      if (!Object.prototype.hasOwnProperty.call(state.vars, name)) { throwRuntime(state, `Variable “${name}” has not been declared`); return; }
-      if (state.constants.has(name)) throw new Error(`Cannot assign to constant ${name}`);
-      state.vars[name] = validateType(state.types[name], evaluateExpression(expression, state.vars), name);
+      const [, rawName, expression] = assignment;
+      const name = findKey9618(state.vars, rawName);
+      if (!name) { throwRuntime(state, `Variable “${rawName}” has not been declared`); return; }
+      if (state.constants.has(name.toUpperCase())) throw new Error(`Cannot assign to constant ${rawName}`);
+      const typeKey = findKey9618(state.types, name) || name;
+      state.vars[name] = validateType(state.types[typeKey], evaluateExpression(expression, state.vars), rawName);
       state.pc += 1; return;
     }
     throwRuntime(state, 'I do not recognize this line yet. Try Cambridge-style DECLARE, FOR, IF, OUTPUT, or assignment syntax.');
@@ -955,13 +977,14 @@ const baseAdd = ExpressionParser.prototype.parseAdd;
 function clone9618(v) { if (v === undefined || v === null || typeof v !== 'object') return v; if(v.__pointer)return {...v}; if(v.__array)return {...v,cells:new Map([...v.cells].map(([k,x])=>[k,clone9618(x)]))}; if (v instanceof Set) return new Set([...v].map(clone9618)); if (Array.isArray(v)) return v.map(clone9618); return Object.fromEntries(Object.entries(v).map(([k,x])=>[k,clone9618(x)])); }
 function findKey9618(o,k) { return Object.keys(o).find(x=>x.toUpperCase()===String(k).toUpperCase()); }
 function resolve9618(o,k) { const key=findKey9618(o,k); if (key===undefined) throw new Error(`Unknown identifier ${k}`); return o[key]; }
-function typeDefault9618(t,defs) { const name=t.trim().toUpperCase(); if(name==='STRING') return ''; if(name==='BOOLEAN') return false; if(name==='CHAR') return ''; if(name==='INTEGER'||name==='REAL') return 0; if(name==='DATE') return ''; const def=defs?.[name]; if(!def) return null; if(def.kind==='record') return Object.fromEntries(def.fields.map(([k,ty])=>[k,typeDefault9618(ty,defs)])); if(def.kind==='set') return new Set(); if(def.kind==='pointer') return {__pointer:true,target:null}; if(def.kind==='enum') return def.values[0]; return null; }
+function typeDefault9618(t,defs) { const am=t.trim().match(/^ARRAY\s*\[([^\]]+)\]\s+OF\s+(\w+)$/i); if(am) return makeArray9618(splitTopLevel(am[1]),am[2],defs); const name=t.trim().toUpperCase(); if(name==='STRING') return ''; if(name==='BOOLEAN') return false; if(name==='CHAR') return ''; if(name==='INTEGER'||name==='REAL') return 0; if(name==='DATE') return ''; const def=defs?.[name]; if(!def) return null; if(def.kind==='record') return Object.fromEntries(def.fields.map(([k,ty])=>[k,typeDefault9618(ty,defs)])); if(def.kind==='set') return new Set(); if(def.kind==='pointer') return {__pointer:true,target:null}; if(def.kind==='enum') return def.values[0]; return null; }
 function makeArray9618(bounds,type,defs) { const dimensions=bounds.map(p=>p.split(':').map(Number)); if(dimensions.some(p=>p.length!==2||!p.every(Number.isInteger)||p[0]>p[1])) throw new Error('Invalid array bounds'); const cells=new Map(); return {__array:true,bounds:dimensions,elementType:type,cells,defs}; }
 function indexArray9618(a,indices) { if(!a?.__array) throw new Error('Cannot index a non-array value'); if(indices.length!==a.bounds.length) throw new Error('Incorrect number of array indices'); indices.forEach((v,i)=>{if(!Number.isInteger(v)||v<a.bounds[i][0]||v>a.bounds[i][1]) throw new Error(`Array index ${v} outside [${a.bounds[i].join(':')}]`);}); return indices.join(','); }
 function getIndex9618(a,indices) { if(typeof a==='string'){if(indices.length!==1||!Number.isInteger(indices[0])||indices[0]<1||indices[0]>a.length)throw new Error('String index outside valid range 1..'+a.length);return a.charAt(indices[0]-1);} const k=indexArray9618(a,indices); if(!a.cells.has(k)) a.cells.set(k,typeDefault9618(a.elementType,a.defs)); return a.cells.get(k); }
-function getPath9618(vars,path,evalFn) { const head=path.match(/^([A-Za-z][\w]*)/); if(!head) throw new Error('Invalid identifier path'); let value=resolve9618(vars,head[1]); let rest=path.slice(head[0].length); while(rest.trim()) {rest=rest.trim(); if(rest[0]==='.') {const m=rest.match(/^\.([A-Za-z]\w*)/); if(!m) throw new Error('Invalid property'); value=resolve9618(value,m[1]); rest=rest.slice(m[0].length);} else if(rest[0]==='[') {const close=rest.indexOf(']'); if(close<0) throw new Error('Missing ]'); const indices=splitTopLevel(rest.slice(1,close)).map(evalFn); value=getIndex9618(value,indices); rest=rest.slice(close+1);} else throw new Error('Invalid access path');} return value; }
-function setPath9618(state,path,value) {const head=path.match(/^([A-Za-z]\w*)/); if(!head) throw new Error('Invalid assignment target'); const name=findKey9618(state.vars,head[1]); if(!name) throw new Error(`Undeclared variable ${head[1]}`); if(state.constants.has(name)) throw new Error(`Cannot assign to constant ${name}`); let rest=path.slice(head[0].length).trim(); if(rest==='^'){const ptr=state.vars[name];if(!ptr?.__pointer||!ptr.target)throw new Error('Unassigned pointer');return setPath9618(state,ptr.target,value);}if(!rest){const ty=state.types[name]; if(ty?.toUpperCase()==='DATE')validateType('DATE',value,name);if(ty && ['INTEGER','REAL','STRING','CHAR','BOOLEAN'].includes(ty.toUpperCase())) validateType(ty.toUpperCase(),value,name); if(ty && state.classes?.[ty.toUpperCase()] && (!value?.__class || !classChain9618(state,value.__class).some(c=>c.name.toUpperCase()===ty.toUpperCase())))throw new Error(name+' requires a '+ty+' object'); if(state.vars[name]?.__array && value?.__array) {if(JSON.stringify(state.vars[name].bounds)!==JSON.stringify(value.bounds)||state.vars[name].elementType.toUpperCase()!==value.elementType.toUpperCase()) throw new Error('Incompatible arrays');} state.vars[name]=clone9618(value);return;}
- let obj=state.vars[name]; while(rest) {if(rest[0]==='.') {const m=rest.match(/^\.([A-Za-z]\w*)/);if(!m) throw new Error('Invalid field'); const key=findKey9618(obj,m[1]);if(!key) throw new Error(`Unknown field ${m[1]}`);rest=rest.slice(m[0].length).trim();if(!rest){obj[key]=clone9618(value);return;}obj=obj[key];} else if(rest[0]==='['){const close=rest.indexOf(']');if(close<0)throw new Error('Missing ]');const indices=splitTopLevel(rest.slice(1,close)).map(x=>evaluateExpression(x,state.vars));const key=indexArray9618(obj,indices);rest=rest.slice(close+1).trim();if(!rest){if(['INTEGER','REAL','STRING','BOOLEAN','CHAR'].includes(obj.elementType.toUpperCase()))validateType(obj.elementType.toUpperCase(),value,path);obj.cells.set(key,clone9618(value));return;} if(!obj.cells.has(key))obj.cells.set(key,typeDefault9618(obj.elementType,obj.defs));obj=obj.cells.get(key);}else throw new Error('Invalid target path');}}
+function findMatchingBracket9618(s, open) { let depth = 0, q = null; for (let i = open; i < s.length; i++) { const c = s[i]; if (q) { if (c === q && s[i - 1] !== '\\') q = null; continue; } if (c === '"' || c === "'") { q = c; continue; } if (c === '[') depth++; else if (c === ']' && --depth === 0) return i; } return -1; }
+function getPath9618(vars,path,evalFn) { const head=path.match(/^([A-Za-z][\w]*)/); if(!head) throw new Error('Invalid identifier path'); let value=resolve9618(vars,head[1]); let rest=path.slice(head[0].length); while(rest.trim()) {rest=rest.trim(); if(rest[0]==='.') {const m=rest.match(/^\.([A-Za-z]\w*)/); if(!m) throw new Error('Invalid property'); value=resolve9618(value,m[1]); rest=rest.slice(m[0].length);} else if(rest[0]==='[') {const close=findMatchingBracket9618(rest,0); if(close<0) throw new Error('Missing ]'); const indices=splitTopLevel(rest.slice(1,close)).map(evalFn); value=getIndex9618(value,indices); rest=rest.slice(close+1);} else if(rest[0]==='^') {if(!value?.__pointer||!value.target) throw new Error('Cannot dereference an unassigned pointer'); value=getPath9618(vars,value.target,evalFn); rest=rest.slice(1);} else throw new Error('Invalid access path');} return value; }
+function setPath9618(state,path,value) {const head=path.match(/^([A-Za-z]\w*)/); if(!head) throw new Error('Invalid assignment target'); const name=findKey9618(state.vars,head[1]); if(!name) throw new Error(`Undeclared variable ${head[1]}`); if(state.constants.has(name.toUpperCase())) throw new Error(`Cannot assign to constant ${name}`); let rest=path.slice(head[0].length).trim(); if(rest==='^'){const ptr=state.vars[name];if(!ptr?.__pointer||!ptr.target)throw new Error('Unassigned pointer');return setPath9618(state,ptr.target,value);}if(!rest){const typeKey=findKey9618(state.types,name); const ty=typeKey?state.types[typeKey]:undefined; if(ty?.toUpperCase()==='DATE')validateType('DATE',value,name);if(ty && ['INTEGER','REAL','STRING','CHAR','BOOLEAN'].includes(ty.toUpperCase())) validateType(ty.toUpperCase(),value,name); if(ty && state.classes?.[ty.toUpperCase()] && (!value?.__class || !classChain9618(state,value.__class).some(c=>c.name.toUpperCase()===ty.toUpperCase())))throw new Error(name+' requires a '+ty+' object'); if(state.vars[name]?.__array){if(!value?.__array)throw new Error('TypeError: Cannot assign non-array value to array '+name);if(JSON.stringify(state.vars[name].bounds)!==JSON.stringify(value.bounds)||state.vars[name].elementType.toUpperCase()!==value.elementType.toUpperCase()) throw new Error('Incompatible arrays');} state.vars[name]=clone9618(value);return;}
+ let obj=state.vars[name]; while(rest) {if(rest[0]==='.') {const m=rest.match(/^\.([A-Za-z]\w*)/);if(!m) throw new Error('Invalid field'); const key=findKey9618(obj,m[1]);if(!key) throw new Error(`Unknown field ${m[1]}`);rest=rest.slice(m[0].length).trim();if(!rest){obj[key]=clone9618(value);return;}if(rest==='^'){if(!obj[key]?.__pointer||!obj[key].target)throw new Error('Unassigned pointer');return setPath9618(state,obj[key].target,value);}obj=obj[key];} else if(rest[0]==='['){const close=findMatchingBracket9618(rest,0);if(close<0)throw new Error('Missing ]');const indices=splitTopLevel(rest.slice(1,close)).map(x=>evaluateExpression(x,state.vars));const key=indexArray9618(obj,indices);rest=rest.slice(close+1).trim();if(!rest){if(['INTEGER','REAL','STRING','BOOLEAN','CHAR','DATE'].includes(obj.elementType.toUpperCase()))validateType(obj.elementType.toUpperCase(),value,path);obj.cells.set(key,clone9618(value));return;} if(rest==='^'){const ptr=obj.cells.get(key);if(!ptr?.__pointer||!ptr.target)throw new Error('Unassigned pointer');return setPath9618(state,ptr.target,value);} if(!obj.cells.has(key))obj.cells.set(key,typeDefault9618(obj.elementType,obj.defs));obj=obj.cells.get(key);}else throw new Error('Invalid target path');}}
 function parseParams9618(s) {
   if (!s.trim()) return [];
   const pieces=splitTopLevel(s), result=[], pending=[];
@@ -975,43 +998,53 @@ function parseParams9618(s) {
   if(pending.length)throw new Error(`Missing parameter type for ${pending.map(p=>p.name).join(', ')}`);
   return result;
 }
-function parseBlocks9618(s) {const lines=s.lines, defs={},subs={},classes={},skip={},caseMap={};let blocks=[];for(let i=0;i<lines.length;i++){const t=lines[i].trim();let m;
+function parseBlocks9618(s) {const lines=s.lines, defs={},subs={},classes={},skip={},caseMap={};for(let i=0;i<lines.length;i++){const t=lines[i].trim();let m;
  if((m=t.match(/^TYPE\s+(\w+)\s*=\s*\((.+)\)$/i))){defs[m[1].toUpperCase()]={kind:'enum',values:splitTopLevel(m[2])};skip[i]=i;continue;}
  if((m=t.match(/^TYPE\s+(\w+)\s*=\s*\^(\w+)$/i))){defs[m[1].toUpperCase()]={kind:'pointer',to:m[2]};skip[i]=i;continue;}
  if((m=t.match(/^TYPE\s+(\w+)\s*=\s*SET\s+OF\s+(\w+)$/i))){defs[m[1].toUpperCase()]={kind:'set',of:m[2]};skip[i]=i;continue;}
- if((m=t.match(/^TYPE\s+(\w+)$/i))){const fields=[];let j=i+1;for(;j<lines.length&&!/^ENDTYPE$/i.test(lines[j].trim());j++){const f=lines[j].trim().match(/^DECLARE\s+(\w+)\s*:\s*(\w+)$/i);if(f)fields.push([f[1],f[2]]);else if(lines[j].trim()&&!lines[j].trim().startsWith('//'))throw new Error(`Invalid record field on line ${j+1}`);}if(j===lines.length)throw new Error(`Missing ENDTYPE on line ${i+1}`);defs[m[1].toUpperCase()]={kind:'record',fields};skip[i]=j;i=j;continue;}
- if((m=t.match(/^CLASS\s+(\w+)(?:\s+INHERITS\s+(\w+))?$/i))){let j=i+1;for(;j<lines.length&&!/^ENDCLASS$/i.test(lines[j].trim());j++);if(j===lines.length)throw new Error(`Missing ENDCLASS at line ${i+1}`);const methods={},fields=[];for(let k=i+1;k<j;k++){const f=lines[k].trim().match(/^(?:PUBLIC|PRIVATE)?\s*(?:DECLARE\s+)?([A-Za-z]\w*(?:\s*,\s*[A-Za-z]\w*)*)\s*:\s*(\w+)$/i);if(f){for(const fieldName of f[1].split(',').map(x=>x.trim()))fields.push([fieldName,f[2],/^PRIVATE\b/i.test(lines[k].trim())?'PRIVATE':'PUBLIC']);continue;}const mm=lines[k].trim().match(/^(?:PUBLIC\s+|PRIVATE\s+)?(PROCEDURE|FUNCTION)\s+(\w+)\s*\((.*)\)(?:\s+RETURNS\s+(\w+))?$/i);if(mm){let e=k+1;const ending=mm[1].toUpperCase()==='FUNCTION'?'ENDFUNCTION':'ENDPROCEDURE';for(;e<j&&!new RegExp('^'+ending+'$','i').test(lines[e].trim());e++);if(e>=j)throw new Error('Unclosed class method');methods[mm[2].toUpperCase()]={name:mm[2],kind:mm[1].toUpperCase(),params:parseParams9618(mm[3]),returns:mm[4]||null,start:k,end:e,access:/^PRIVATE\b/i.test(lines[k].trim())?'PRIVATE':'PUBLIC'};k=e;}}classes[m[1].toUpperCase()]={name:m[1],parent:m[2]||null,start:i,end:j,fields,methods};skip[i]=j;i=j;continue;}
+ if((m=t.match(/^TYPE\s+(\w+)$/i))){const fields=[];let j=i+1;for(;j<lines.length&&!/^ENDTYPE$/i.test(lines[j].trim());j++){const f=lines[j].trim().match(/^DECLARE\s+([A-Za-z]\w*(?:\s*,\s*[A-Za-z]\w*)*)\s*:\s*(ARRAY\s*\[[^\]]+\]\s+OF\s+\w+|\w+)$/i);if(f){for(const fieldName of f[1].split(',').map(x=>x.trim()))fields.push([fieldName,f[2]]);}else if(lines[j].trim()&&!lines[j].trim().startsWith('//'))throw new Error(`Invalid record field on line ${j+1}`);}if(j===lines.length)throw new Error(`Missing ENDTYPE on line ${i+1}`);defs[m[1].toUpperCase()]={kind:'record',fields};skip[i]=j;i=j;continue;}
+ if((m=t.match(/^CLASS\s+(\w+)(?:\s+INHERITS\s+(\w+))?$/i))){let j=i+1;for(;j<lines.length&&!/^ENDCLASS$/i.test(lines[j].trim());j++);if(j===lines.length)throw new Error(`Missing ENDCLASS at line ${i+1}`);const methods={},fields=[];for(let k=i+1;k<j;k++){const f=lines[k].trim().match(/^(?:PUBLIC|PRIVATE)?\s*(?:DECLARE\s+)?([A-Za-z]\w*(?:\s*,\s*[A-Za-z]\w*)*)\s*:\s*(ARRAY\s*\[[^\]]+\]\s+OF\s+\w+|\w+)$/i);if(f){for(const fieldName of f[1].split(',').map(x=>x.trim()))fields.push([fieldName,f[2],/^PRIVATE\b/i.test(lines[k].trim())?'PRIVATE':'PUBLIC']);continue;}const mm=lines[k].trim().match(/^(?:PUBLIC\s+|PRIVATE\s+)?(PROCEDURE|FUNCTION)\s+(\w+)\s*\((.*)\)(?:\s+RETURNS\s+(\w+))?$/i);if(mm){let e=k+1;const ending=mm[1].toUpperCase()==='FUNCTION'?'ENDFUNCTION':'ENDPROCEDURE';for(;e<j&&!new RegExp('^'+ending+'$','i').test(lines[e].trim());e++);if(e>=j)throw new Error('Unclosed class method');methods[mm[2].toUpperCase()]={name:mm[2],kind:mm[1].toUpperCase(),params:parseParams9618(mm[3]),returns:mm[4]||null,start:k,end:e,access:/^PRIVATE\b/i.test(lines[k].trim())?'PRIVATE':'PUBLIC'};k=e;}}classes[m[1].toUpperCase()]={name:m[1],parent:m[2]||null,start:i,end:j,fields,methods};skip[i]=j;i=j;continue;}
  if((m=t.match(/^(?:PUBLIC\s+|PRIVATE\s+)?(PROCEDURE|FUNCTION)\s+(\w+)\s*\((.*)\)(?:\s+RETURNS\s+(\w+))?$/i))){let j=i+1;const end=m[1].toUpperCase()==='FUNCTION'?'ENDFUNCTION':'ENDPROCEDURE';for(;j<lines.length&&!new RegExp('^'+end+'$','i').test(lines[j].trim());j++);if(j===lines.length)throw new Error(`Missing ${end} at line ${i+1}`);subs[m[2].toUpperCase()]={name:m[2],kind:m[1].toUpperCase(),params:parseParams9618(m[3]),returns:m[4]||null,start:i,end:j};skip[i]=j;i=j;continue;}
- if((m=t.match(/^CASE\s+OF\s+(.+)$/i))){let j=i+1;for(;j<lines.length&&!/^ENDCASE$/i.test(lines[j].trim());j++);if(j===lines.length)throw new Error(`Missing ENDCASE on line ${i+1}`);caseMap[i]={expr:m[1],end:j,arms:[]};let current=null;for(let k=i+1;k<j;k++){const a=lines[k].trim().match(/^(.+?)\s*:\s*(.*)$/);if(a){current={label:a[1],start:k,body:k+1,inline:a[2]};caseMap[i].arms.push(current);}}for(let k=0;k<caseMap[i].arms.length;k++)caseMap[i].arms[k].stop=k+1<caseMap[i].arms.length?caseMap[i].arms[k+1].start:j;continue;}
  }
 
- // CASE blocks inside functions and procedures must also be registered.
+ // Register all CASE blocks (top-level, nested, and inside subprograms).
+ const isCaseArm9618 = raw => /^(?:OTHERWISE|(?:'[^']*'|"[^"]*"|-?\d+(?:\.\d+)?|\w+)(?:\s*(?:,|TO)\s*(?:'[^']*'|"[^"]*"|-?\d+(?:\.\d+)?|\w+))*)\s*:\s*(.*)$/i.exec(raw.trim());
  for(let i=0;i<lines.length;i++){
-   const match=lines[i].trim().match(/^CASE\s+OF\s+(.+)$/i);
-   if(!match||caseMap[i])continue;
+   const rawTrim = lines[i].trim();
+   const armCase = isCaseArm9618(rawTrim);
+   const inlineCaseMatch = armCase?.[1]?.trim().match(/^CASE\s+OF\s+(.+)$/i);
+   const match = rawTrim.match(/^CASE\s+OF\s+(.+)$/i) || inlineCaseMatch;
+   const mapKey = inlineCaseMatch ? `inline:${i}` : i;
+   if(!match||caseMap[mapKey])continue;
    let depth=1,j=i+1;
    for(;j<lines.length;j++){
-     if(/^CASE\s+OF\s+/i.test(lines[j].trim()))depth++;
-     if(/^ENDCASE$/i.test(lines[j].trim())&&--depth===0)break;
+     const lt=lines[j].trim();
+     if(/^CASE\s+OF\s+/i.test(lt) || (depth>=1 && (isCaseArm9618(lt)?.[1]||'').match(/^CASE\s+OF\s+/i)))depth++;
+     if(/^ENDCASE$/i.test(lt)&&--depth===0)break;
    }
    if(j===lines.length)throw new Error(`Missing ENDCASE on line ${i+1}`);
    const arms=[];
+   let innerCase=0;
    for(let k=i+1;k<j;k++){
-     const a=lines[k].trim().match(/^((?:OTHERWISE|(?:[^:]+?)(?:\s+TO\s+[^:]+)?))\s*:\s*(.*)$/i);
-     if(a && (k===i+1||/^\s*(?:OTHERWISE|[\w, ]+(?:\s+TO\s+[\w ]+)?)\s*:/.test(lines[k]))) arms.push({label:a[1],start:k,body:k+1,inline:a[2]});
+     const lt=lines[k].trim();
+     if(/^CASE\s+OF\s+/i.test(lt)){innerCase++;continue;}
+     if(/^ENDCASE$/i.test(lt)){innerCase=Math.max(0,innerCase-1);continue;}
+     if(innerCase>0)continue;
+     const a=lt.match(/^((?:OTHERWISE|(?:'[^']*'|"[^"]*"|-?\d+(?:\.\d+)?|[A-Za-z_]\w*)(?:\s*(?:,|TO)\s*(?:'[^']*'|"[^"]*"|-?\d+(?:\.\d+)?|[A-Za-z_]\w*))*))\s*:\s*(.*)$/i);
+     if(a){arms.push({label:a[1],start:k,body:k+1,inline:a[2]});if(/^CASE\s+OF\s+/i.test(a[2].trim()))innerCase++;}
    }
    arms.forEach((arm,k)=>arm.stop=arms[k+1]?.start??j);
-   caseMap[i]={expr:match[1],end:j,arms};
+   caseMap[mapKey]={expr:match[1],end:j,arms};
  }
  return {defs,subs,classes,skip,caseMap};}
 createState=function(source){const s=baseCreateState(source.replace(/<--/g,'<-'));Object.assign(s,parseBlocks9618(s));s.files={};s.openFiles={};s.callDepth=0;s.returned=false;s.enumValues=new Set(Object.values(s.defs).filter(x=>x.kind==='enum').flatMap(x=>x.values.map(y=>y.toUpperCase())));return s;};
 tokenizeExpression=function(source){const tokens=baseTokenizeExpression(normalizeSourceQuotes9618(source).replace(/\u2018|\u2019|\uA78C/g,"'").replace(/\u2212/g,'-').replace(/\u2190/g,'<-').replace(/\s*&\s*/g,' & '));return tokens;};
 // Extend the lexer with array, record, and string-concatenation punctuation.
-tokenizeExpression=function(source){const tokens=[];let i=0;while(i<source.length){if(/\s/.test(source[i])){i++;continue;}const rest=source.slice(i);const two=rest.slice(0,2);if(['<>','<=','>='].includes(two)){tokens.push({type:'op',value:two});i+=2;continue;}let c=source[i];if('(),+-*/%=<>[].&^'.includes(c)){tokens.push({type:'op',value:c});i++;continue;}if(c==='"'||c==="'"||c==='\uA78C'){const quote=c;let j=i+1;while(j<source.length&&source[j]!==quote)j++;if(j>=source.length)throw new Error('Unclosed string literal');tokens.push({type:'string',value:source.slice(i+1,j)});i=j+1;continue;}const date=rest.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?!\d)/);if(date){const dd=Number(date[1]),mm=Number(date[2]),yy=Number(date[3]),d=new Date(Date.UTC(yy,mm-1,dd));if(d.getUTCDate()!==dd||d.getUTCMonth()!==mm-1||d.getUTCFullYear()!==yy)throw new Error('Invalid DATE literal');tokens.push({type:'string',value:String(dd).padStart(2,'0')+'/'+String(mm).padStart(2,'0')+'/'+date[3],date:true});i+=date[0].length;continue;}const n=rest.match(/^\d+(?:\.\d+)?/);if(n){tokens.push({type:'number',value:Number(n[0])});i+=n[0].length;continue;}const w=rest.match(/^[A-Za-z][A-Za-z0-9_]*/);if(w){tokens.push({type:'word',value:w[0].toUpperCase(),raw:w[0]});i+=w[0].length;continue;}throw new Error(`Unexpected character ${c}`);}tokens.push({type:'eof',value:''});return tokens;};
-ExpressionParser.prototype.parseAdd=function(){let v=this.parseMultiply();while(['+','-','&'].includes(this.current().value)){const op=this.current().value;this.index++;const r=this.parseMultiply();if(op==='&')v=String(v)+String(r);else if(op==='+'){if(typeof v==='string'||typeof r==='string')v=String(v)+String(r);else if(typeof v==='number'&&typeof r==='number')v+=r;else throw new TypeError('Invalid operands for +');}else v-=r;}return v;};
+tokenizeExpression=function(source){const tokens=[];let i=0;while(i<source.length){if(/\s/.test(source[i])){i++;continue;}const rest=source.slice(i);const two=rest.slice(0,2);if(['<>','<=','>='].includes(two)){tokens.push({type:'op',value:two});i+=2;continue;}let c=source[i];if('(),+-*/%=<>[].&^'.includes(c)){tokens.push({type:'op',value:c});i++;continue;}if(c==='"'||c==="'"||c==='\uA78C'){const quote=c;let j=i+1;while(j<source.length&&(source[j]!==quote||source[j-1]==='\\'))j++;if(j>=source.length)throw new Error('Unclosed string literal');tokens.push({type:'string',value:source.slice(i+1,j).replace(/\\([\\"'])/g,'$1')});i=j+1;continue;}const date=rest.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?!\d)/);if(date){const dd=Number(date[1]),mm=Number(date[2]),yy=Number(date[3]),d=new Date(Date.UTC(yy,mm-1,dd));if(d.getUTCDate()!==dd||d.getUTCMonth()!==mm-1||d.getUTCFullYear()!==yy)throw new Error('Invalid DATE literal');tokens.push({type:'string',value:String(dd).padStart(2,'0')+'/'+String(mm).padStart(2,'0')+'/'+date[3],date:true});i+=date[0].length;continue;}const n=rest.match(/^\d+(?:\.\d+)?/);if(n){tokens.push({type:'number',value:Number(n[0])});i+=n[0].length;continue;}const w=rest.match(/^[A-Za-z][A-Za-z0-9_]*/);if(w){tokens.push({type:'word',value:w[0].toUpperCase(),raw:w[0]});i+=w[0].length;continue;}throw new Error(`Unexpected character ${c}`);}tokens.push({type:'eof',value:''});return tokens;};
+ExpressionParser.prototype.parseAdd=function(){let v=this.parseMultiply();while(['+','-','&'].includes(this.current().value)){const op=this.current().value;this.index++;const r=this.parseMultiply();if(op==='&')v=String(v)+String(r);else if(op==='+'){if(typeof v==='string'&&typeof r==='number'&&Number.isInteger(r)&&this.context?.defs){const ed=Object.values(this.context.defs).find(d=>d.kind==='enum'&&d.values.some(x=>x.toUpperCase()===v.toUpperCase()));if(ed){const idx=ed.values.findIndex(x=>x.toUpperCase()===v.toUpperCase())+r;if(idx<0||idx>=ed.values.length)throw new Error('Enum value out of range');v=ed.values[idx];continue;}}if(typeof v==='string'||typeof r==='string')v=String(v)+String(r);else if(typeof v==='number'&&typeof r==='number')v+=r;else throw new TypeError('Invalid operands for +');}else v-=r;}return v;};
 const priorUnary9618=ExpressionParser.prototype.parseUnary;
-ExpressionParser.prototype.parseUnary=function(){if(this.eat('^')){const t=this.current();if(t.type!=='word')throw new Error('Pointer address must identify a variable');this.index++;return {__pointer:true,target:t.raw};}return priorUnary9618.call(this);};
-ExpressionParser.prototype.parsePrimary=function(){const token=this.current();if(token.type==='word'){this.index++;if(token.value==='TRUE')return true;if(token.value==='FALSE')return false;let v;if(this.eat('(')){const args=[];if(!this.eat(')')){do{args.push(this.parseOr());}while(this.eat(','));this.expect(')');}if(this.context?.currentObject && classChain9618(this.context,this.context.currentObject.__class).some(c=>c.methods[token.value]))v=invokeMethod9618(this.context,this.context.currentObject,token.raw,args);else if(this.context?.subs?.[token.value])v=invoke9618(this.context,token.value,args,null);else if(token.value==='EOF') {const f=this.context?.openFiles[String(args[0])];if(!f||f.mode!=='READ')throw new Error('EOF requires a file opened for READ');v=f.position>=f.data.length;}else v=callBuiltin(token.value,args);}else{const key=findKey9618(this.variables,token.raw);if(key!==undefined)v=this.variables[key];else if(this.context?.enumValues?.has(token.value))v=token.raw;else throw new Error(`Unknown identifier ${token.raw}`);}while(this.current().value==='['||this.current().value==='.'||this.current().value==='^'){if(this.eat('^')){if(!v?.__pointer||!v.target)throw new Error('Cannot dereference an unassigned pointer');v=resolve9618(this.variables,v.target);}else if(this.eat('[')){const indices=[];do{indices.push(this.parseOr());}while(this.eat(','));this.expect(']');v=getIndex9618(v,indices);}else{this.expect('.');const prop=this.current();if(prop.type!=='word')throw new Error('Expected field name');this.index++;if(this.eat('(')){const args=[];if(!this.eat(')')){do{args.push(this.parseOr());}while(this.eat(','));this.expect(')');}if(!this.context)throw new Error('Method call outside program');const method=findMethod9618(this.context,v.__class,prop.raw);if(method.kind!=='FUNCTION')throw new Error('Procedure cannot be used in an expression');v=invokeMethod9618(this.context,v,prop.raw,args);}else v=resolve9618(v,prop.raw);}}return v;}return basePrimary.call(this);};
+ExpressionParser.prototype.parseUnary=function(){if(this.eat('^')){const t=this.current();if(t.type!=='word')throw new Error('Pointer address must identify a variable');let target=t.raw;this.index++;while(this.current().value==='.'||this.current().value==='['){if(this.eat('.')){const p=this.current();if(p.type!=='word')throw new Error('Expected field name');target+='.'+p.raw;this.index++;}else if(this.eat('[')){const idx=[];do{idx.push(this.parseOr());}while(this.eat(','));this.expect(']');target+=`[${idx.join(',')}]`;}}return {__pointer:true,target};}return priorUnary9618.call(this);};
+ExpressionParser.prototype.parsePrimary=function(){const token=this.current();if(token.type==='word'){this.index++;if(token.value==='TRUE')return true;if(token.value==='FALSE')return false;let v;if(token.value==='SUPER'&&this.eat('.')){const prop=this.current();if(prop.type!=='word')throw new Error('Expected superclass method name');this.index++;this.expect('(');const args=[];if(!this.eat(')')){do{args.push(this.parseOr());}while(this.eat(','));this.expect(')');}if(!this.context?.currentObject||!this.context?.currentClass)throw new Error('SUPER outside class method');const parent=this.context.classes[this.context.currentClass.toUpperCase()]?.parent;if(!parent)throw new Error('Class has no superclass');const method=findMethod9618(this.context,parent,prop.raw);if(method.kind!=='FUNCTION')throw new Error('Procedure cannot be used in an expression');return invokeMethod9618(this.context,this.context.currentObject,prop.raw,args,parent);}if(this.eat('(')){const args=[];if(!this.eat(')')){do{args.push(this.parseOr());}while(this.eat(','));this.expect(')');}if(this.context?.currentObject && classChain9618(this.context,this.context.currentObject.__class).some(c=>c.methods[token.value]))v=invokeMethod9618(this.context,this.context.currentObject,token.raw,args);else if(this.context?.subs?.[token.value]){if(this.context.subs[token.value].kind!=='FUNCTION')throw new Error(`Procedure ${token.raw} cannot be used in an expression`);v=invoke9618(this.context,token.value,args,null);}else if(token.value==='EOF') {const f=this.context?.openFiles[String(args[0])];if(!f||f.mode!=='READ')throw new Error('EOF requires a file opened for READ');v=f.position>=f.data.length;}else v=callBuiltin(token.value,args);}else{const key=findKey9618(this.variables,token.raw);if(key!==undefined)v=this.variables[key];else if(this.context?.enumValues?.has(token.value))v=token.raw;else throw new Error(`Unknown identifier ${token.raw}`);}while(this.current().value==='['||this.current().value==='.'||this.current().value==='^'){if(this.eat('^')){if(!v?.__pointer||!v.target)throw new Error('Cannot dereference an unassigned pointer');v=getPath9618(this.variables,v.target,x=>evaluateExpression(x,this.variables));}else if(this.eat('[')){const indices=[];do{indices.push(this.parseOr());}while(this.eat(','));this.expect(']');v=getIndex9618(v,indices);}else{this.expect('.');const prop=this.current();if(prop.type!=='word')throw new Error('Expected field name');this.index++;if(this.eat('(')){const args=[];if(!this.eat(')')){do{args.push(this.parseOr());}while(this.eat(','));this.expect(')');}if(!this.context)throw new Error('Method call outside program');const method=findMethod9618(this.context,v.__class,prop.raw);if(method.kind!=='FUNCTION')throw new Error('Procedure cannot be used in an expression');v=invokeMethod9618(this.context,v,prop.raw,args);}else v=resolve9618(v,prop.raw);}}return v;}return basePrimary.call(this);};
 
 // Exponentiation extension: tokenize ** atomically and evaluate right-associatively.
 const tokenizeBeforePower9618 = tokenizeExpression;
@@ -1071,8 +1104,8 @@ const oldSetPath9618=setPath9618;
 setPath9618=function(s,path,value){const m=path.match(/^([A-Za-z]\w*)\.([A-Za-z]\w*)/);if(m){const key=findKey9618(s.vars,m[1]);if(key!==undefined)memberAccess9618(s,s.vars[key],m[2],'field');}return oldSetPath9618(s,path,value);};
 let active9618=null;
 evaluateExpression=function(source,variables){const p=new ExpressionParser(source,variables);p.context=active9618;return p.parse();};
-function invoke9618(s,name,args,rawArgs){const sub=s.subs[name.toUpperCase()];if(!sub)throw new Error(`Unknown subprogram ${name}`);if(args.length!==sub.params.length)throw new Error(`${name} expects ${sub.params.length} arguments`);if(s.callDepth>50)throw new Error('Maximum call depth exceeded');const caller={pc:s.pc,vars:s.vars,types:s.types,constants:s.constants,loops:s.loops,pendingInput:s.pendingInput,returned:s.returned,returnValue:s.returnValue,done:s.done,localDeclarationScope:s.localDeclarationScope};s.returned=false;s.returnValue=undefined;const locals=Object.create(null);s.localDeclarationScope=locals;const refs=[];sub.params.forEach((p,i)=>{locals[p.name]=p.byref && args[i]?.__array ? args[i] : clone9618(args[i]);if(/^ARRAY\s*(?:\[[^\]]+\]\s*)?OF\s+/i.test(p.type)){if(!args[i]?.__array)throw new Error('Expected array argument for '+p.name);const element=p.type.replace(/^ARRAY\s*(?:\[[^\]]+\]\s*)?OF\s+/i,'').toUpperCase();if(args[i].elementType.toUpperCase()!==element)throw new Error('Array element type mismatch for '+p.name);const boundSpec=p.type.match(/^ARRAY\s*\[([^\]]+)\]/i);if(boundSpec){const expected=splitTopLevel(boundSpec[1]).map(part=>part.split(':').map(n=>Number(n.trim())));if(expected.some(pair=>pair.length!==2||!pair.every(Number.isInteger)))throw new Error('Invalid array parameter bounds for '+p.name);if(JSON.stringify(args[i].bounds)!==JSON.stringify(expected))throw new Error('Array bounds mismatch for '+p.name);}}else if(['INTEGER','REAL','STRING','CHAR','BOOLEAN'].includes(p.type.toUpperCase()))validateType(p.type.toUpperCase(),args[i],p.name);else if(s.classes?.[p.type.toUpperCase()] && (!args[i]?.__class||!classChain9618(s,args[i].__class).some(c=>c.name.toUpperCase()===p.type.toUpperCase())))throw new Error(p.name+' requires a '+p.type+' object');if(p.byref){if(!rawArgs||!/^[A-Za-z]\w*$/.test(rawArgs[i]))throw new Error('BYREF requires a variable');refs.push([p.name,rawArgs[i]]);}});s.vars=new Proxy(locals,{get(t,k){if(typeof k==='symbol')return t[k];const x=findKey9618(t,k);if(x!==undefined)return t[x];const g=findKey9618(caller.vars,k);return g===undefined?undefined:caller.vars[g];},set(t,k,v){const x=findKey9618(t,k);if(x!==undefined)t[x]=v;else{const g=findKey9618(caller.vars,k);if(g!==undefined)caller.vars[g]=v;else t[k]=v;}return true;},ownKeys(t){return [...new Set([...Reflect.ownKeys(t),...Reflect.ownKeys(caller.vars)])];},getOwnPropertyDescriptor(t,k){return Object.getOwnPropertyDescriptor(t,k)||{configurable:true,enumerable:true,writable:true,value:undefined};}});s.types={...caller.types,...Object.fromEntries(sub.params.map(p=>[p.name,p.type.toUpperCase()]))};s.constants=new Set(caller.constants);s.loops=[];s.pc=sub.start+1;s.callDepth++;let result;try{while(s.pc<sub.end&&!s.error&&!s.pendingInput&&!s.returned){executeInstruction(s);if(s.steps>10000)throw new Error('Execution limit exceeded');}if(s.pendingInput)throw new Error('INPUT within subprogram is not supported during synchronous calls');result=s.returnValue;s.returned=false;s.returnValue=undefined;for(const [p,target] of refs){const key=findKey9618(caller.vars,target);if(key===undefined)throw new Error(`Unknown BYREF variable ${target}`);caller.vars[key]=clone9618(s.vars[p]);}}finally{s.pc=caller.pc;s.vars=caller.vars;s.types=caller.types;s.constants=caller.constants;s.loops=caller.loops;s.pendingInput=caller.pendingInput;s.returned=caller.returned;s.returnValue=caller.returnValue;s.done=caller.done;s.localDeclarationScope=caller.localDeclarationScope;s.callDepth--;}return result;}
-function newObject9618(s,name,args,skipCtor=false){const c=s.classes[name.toUpperCase()];if(!c)throw new Error(`Unknown class ${name}`);let obj=c.parent?newObject9618(s,c.parent,[],true):{__class:name};for(const [key,type] of c.fields)obj[key]=typeDefault9618(type,s.defs);obj.__class=name;const ctor=c.methods.NEW;if(ctor&&!skipCtor)invokeMethod9618(s,obj,'NEW',args);else if(args.length&&!skipCtor)throw new Error('Constructor arguments supplied without NEW');return obj;}
+function invoke9618(s,name,args,rawArgs){const sub=s.subs[name.toUpperCase()];if(!sub)throw new Error(`Unknown subprogram ${name}`);if(args.length!==sub.params.length)throw new Error(`${name} expects ${sub.params.length} arguments`);if(sub.kind==='FUNCTION'&&!s.currentObject&&sub.params.some(p=>p.byref))throw new Error(`Parameters should not be passed BYREF to FUNCTION ${name}`);if(s.callDepth>50)throw new Error('Maximum call depth exceeded');const caller={pc:s.pc,vars:s.vars,types:s.types,constants:s.constants,loops:s.loops,pendingInput:s.pendingInput,returned:s.returned,returnValue:s.returnValue,done:s.done,localDeclarationScope:s.localDeclarationScope};s.returned=false;s.returnValue=undefined;const locals=Object.create(null);s.localDeclarationScope=locals;const refs=[];sub.params.forEach((p,i)=>{locals[p.name]=p.byref && args[i]?.__array ? args[i] : clone9618(args[i]);const pt=p.type.toUpperCase();if(/^ARRAY\s*(?:\[[^\]]+\]\s*)?OF\s+/i.test(p.type)){if(!args[i]?.__array)throw new Error('Expected array argument for '+p.name);const element=p.type.replace(/^ARRAY\s*(?:\[[^\]]+\]\s*)?OF\s+/i,'').toUpperCase();if(args[i].elementType.toUpperCase()!==element)throw new Error('Array element type mismatch for '+p.name);const boundSpec=p.type.match(/^ARRAY\s*\[([^\]]+)\]/i);if(boundSpec){const expected=splitTopLevel(boundSpec[1]).map(part=>part.split(':').map(n=>Number(n.trim())));if(expected.some(pair=>pair.length!==2||!pair.every(Number.isInteger)))throw new Error('Invalid array parameter bounds for '+p.name);if(JSON.stringify(args[i].bounds)!==JSON.stringify(expected))throw new Error('Array bounds mismatch for '+p.name);}}else if(['INTEGER','REAL','STRING','CHAR','BOOLEAN','DATE'].includes(pt))validateType(pt,args[i],p.name);else if(s.classes?.[pt] && (!args[i]?.__class||!classChain9618(s,args[i].__class).some(c=>c.name.toUpperCase()===pt)))throw new Error(p.name+' requires a '+p.type+' object');if(p.byref){if(!rawArgs||!/^[A-Za-z]\w*$/.test(rawArgs[i]))throw new Error('BYREF requires a variable');refs.push([p.name,rawArgs[i]]);}});s.vars=new Proxy(locals,{get(t,k){if(typeof k==='symbol')return t[k];const x=findKey9618(t,k);if(x!==undefined)return t[x];const g=findKey9618(caller.vars,k);return g===undefined?undefined:caller.vars[g];},set(t,k,v){const x=findKey9618(t,k);if(x!==undefined)t[x]=v;else{const g=findKey9618(caller.vars,k);if(g!==undefined)caller.vars[g]=v;else t[k]=v;}return true;},ownKeys(t){return [...new Set([...Reflect.ownKeys(t),...Reflect.ownKeys(caller.vars)])];},getOwnPropertyDescriptor(t,k){return Object.getOwnPropertyDescriptor(t,k)||{configurable:true,enumerable:true,writable:true,value:undefined};}});s.types={...caller.types,...Object.fromEntries(sub.params.map(p=>[p.name,p.type.toUpperCase()]))};s.constants=new Set(caller.constants);s.loops=[];s.pc=sub.start+1;s.callDepth++;let result;try{while(s.pc<sub.end&&!s.error&&!s.pendingInput&&!s.returned){executeInstruction(s);if(s.steps>10000)throw new Error('Execution limit exceeded');}if(s.pendingInput)throw new Error('INPUT within subprogram is not supported during synchronous calls');result=s.returnValue;if(sub.kind==='FUNCTION'&&!s.currentObject&&!s.error){if(result===undefined)throw new Error(`Function ${name} did not RETURN a value`);if(sub.returns){const ret=sub.returns.toUpperCase();if(s.classes?.[ret]){if(!result?.__class||!classChain9618(s,result.__class).some(c=>c.name.toUpperCase()===ret))throw new Error(`Function ${name} must return ${sub.returns}`);}else if(['INTEGER','REAL','STRING','CHAR','BOOLEAN','DATE'].includes(ret))validateType(ret,result,name);}}s.returned=false;s.returnValue=undefined;for(const [p,target] of refs){const key=findKey9618(caller.vars,target);if(key===undefined)throw new Error(`Unknown BYREF variable ${target}`);caller.vars[key]=clone9618(s.vars[p]);}}finally{s.pc=caller.pc;s.vars=caller.vars;s.types=caller.types;s.constants=caller.constants;s.loops=caller.loops;s.pendingInput=caller.pendingInput;s.returned=caller.returned;s.returnValue=caller.returnValue;s.done=caller.done;s.localDeclarationScope=caller.localDeclarationScope;s.callDepth--;}return result;}
+function newObject9618(s,name,args,skipCtor=false){const c=s.classes[name.toUpperCase()];if(!c)throw new Error(`Unknown class ${name}`);let obj=c.parent?newObject9618(s,c.parent,[],true):{__class:name};for(const [key,type] of c.fields){const am=type.match(/^ARRAY\s*\[([^\]]+)\]\s+OF\s+(\w+)$/i);obj[key]=am?makeArray9618(splitTopLevel(am[1]),am[2],s.defs):typeDefault9618(type,s.defs);}obj.__class=name;const ctor=c.methods.NEW;if(ctor&&!skipCtor)invokeMethod9618(s,obj,'NEW',args);else if(args.length&&!skipCtor)throw new Error('Constructor arguments supplied without NEW');return obj;}
 function findMethod9618(s,klass,method){let c=s.classes[klass.toUpperCase()];while(c){if(c.methods[method.toUpperCase()])return c.methods[method.toUpperCase()];c=c.parent?s.classes[c.parent.toUpperCase()]:null;}throw new Error(`Unknown method ${method}`);}
 function invokeMethod9618(s,obj,method,args,ownerOverride=null){const sub=findMethod9618(s,ownerOverride||obj.__class,method),old=s.subs[method.toUpperCase()],oldVars=s.vars;const priorObject=s.currentObject,priorClass=s.currentClass;const temp={...s.vars,...obj};for(const key of Object.keys(obj)){Object.defineProperty(temp,key,{enumerable:true,configurable:true,get(){return obj[key];},set(value){obj[key]=value;}});}const initialFields=Object.fromEntries(Object.keys(obj).map(k=>[k,clone9618(obj[k])]));s.vars=temp;s.currentObject=obj;s.currentClass=ownerOverride||obj.__class;s.subs[method.toUpperCase()]=sub;try{const result=invoke9618(s,method,args,null);for(const k of Object.keys(obj))if(k!=='__class'&&Object.prototype.hasOwnProperty.call(temp,k)&&JSON.stringify(temp[k])!==JSON.stringify(initialFields[k]))obj[k]=temp[k];return result;}finally{s.vars=oldVars;s.currentObject=priorObject;s.currentClass=priorClass;if(old)s.subs[method.toUpperCase()]=old;else delete s.subs[method.toUpperCase()];}}
 function breakLoop9618(s){
@@ -1110,26 +1143,26 @@ function runAdvanced9618(s){const line=s.lines[s.pc].trim().replace(/<--/g,'<-')
  if(/^END(?:TYPE|CLASS|PROCEDURE|FUNCTION|CASE)$/i.test(line)){s.pc++;return true;}
  if((m=line.match(/^DECLARE\s+([A-Za-z]\w*(?:\s*,\s*[A-Za-z]\w*)+)\s*:\s*(INTEGER|REAL|STRING|BOOLEAN|CHAR|DATE)$/i))){for(const name of m[1].split(',').map(x=>x.trim())){if(findKey9618(s.vars,name)!==undefined)throw new Error('Duplicate identifier '+name);s.vars[name]=typeDefault9618(m[2],s.defs);s.types[name]=m[2].toUpperCase();}s.pc++;return true;}
  if((m=line.match(/^DECLARE\s+([A-Za-z]\w*(?:\s*,\s*[A-Za-z]\w*)*)\s*:\s*([A-Za-z]\w*)$/i)) && s.classes[m[2].toUpperCase()]){for(const variable of m[1].split(',').map(x=>x.trim())){if(findKey9618(s.vars,variable)!==undefined)throw new Error('Duplicate identifier '+variable);s.vars[variable]=null;s.types[variable]=m[2];}s.pc++;return true;}
- if((m=line.match(/^DECLARE\s+([A-Za-z]\w*)\s*:\s*ARRAY\s*\[([^\]]+)\]\s+OF\s+(\w+)$/i))){if(findKey9618(s.vars,m[1])!==undefined)throw new Error('Duplicate identifier');s.vars[m[1]]=makeArray9618(splitTopLevel(m[2]),m[3],s.defs);s.types[m[1]]='ARRAY';s.pc++;return true;}
- if((m=line.match(/^DECLARE\s+([A-Za-z]\w*)\s*:\s*(\w+)$/i))&& (m[2].toUpperCase()==='DATE'||s.defs[m[2].toUpperCase()])){if(findKey9618(s.vars,m[1])!==undefined)throw new Error('Duplicate identifier');s.vars[m[1]]=typeDefault9618(m[2],s.defs);s.types[m[1]]=m[2];s.pc++;return true;}
- if((m=line.match(/^DEFINE\s+(\w+)\s*\((.*)\)\s*:\s*(\w+)$/i))){const def=s.defs[m[3].toUpperCase()];if(!def||def.kind!=='set')throw new Error('Unknown set type');s.vars[m[1]]=new Set(splitTopLevel(m[2]).map(x=>evaluateExpression(x,s.vars)));s.types[m[1]]=m[3];s.constants.add(m[1]);s.pc++;return true;}
- if(s.caseMap[s.pc]){const block=s.caseMap[s.pc],v=evaluateExpression(block.expr,s.vars);let chosen;for(const arm of block.arms){if(/^OTHERWISE$/i.test(arm.label)){chosen=arm;break;}const range=arm.label.match(/^(.+?)\s+TO\s+(.+)$/i);if(range){const a=evaluateExpression(range[1],s.vars),b=evaluateExpression(range[2],s.vars);if(v>=a&&v<=b){chosen=arm;break;}}else if(splitTopLevel(arm.label).some(label=>v===evaluateExpression(label,s.vars))){chosen=arm;break;}}if(!chosen){s.pc=block.end+1;return true;}s.caseEnd=block.end;s.caseStop=chosen.stop;if(chosen.inline){s.inlineLine=chosen.inline;s.pc=chosen.start; }else s.pc=chosen.body;return true;}
- if(s.caseEnd!==undefined&&s.pc>=s.caseStop){s.pc=s.caseEnd+1;s.caseEnd=undefined;s.caseStop=undefined;return true;}
+ if((m=line.match(/^DECLARE\s+([A-Za-z]\w*(?:\s*,\s*[A-Za-z]\w*)*)\s*:\s*ARRAY\s*\[([^\]]+)\]\s+OF\s+(\w+)$/i))){for(const name of m[1].split(',').map(x=>x.trim())){if(findKey9618(s.vars,name)!==undefined)throw new Error('Duplicate identifier '+name);s.vars[name]=makeArray9618(splitTopLevel(m[2]),m[3],s.defs);s.types[name]='ARRAY';}s.pc++;return true;}
+ if((m=line.match(/^DECLARE\s+([A-Za-z]\w*(?:\s*,\s*[A-Za-z]\w*)*)\s*:\s*(\w+)$/i))&& (m[2].toUpperCase()==='DATE'||s.defs[m[2].toUpperCase()])){for(const name of m[1].split(',').map(x=>x.trim())){if(findKey9618(s.vars,name)!==undefined)throw new Error('Duplicate identifier '+name);s.vars[name]=typeDefault9618(m[2],s.defs);s.types[name]=m[2];}s.pc++;return true;}
+ if((m=line.match(/^DEFINE\s+(\w+)\s*\((.*)\)\s*:\s*(\w+)$/i))){const def=s.defs[m[3].toUpperCase()];if(!def||def.kind!=='set')throw new Error('Unknown set type');s.vars[m[1]]=new Set(splitTopLevel(m[2]).map(x=>evaluateExpression(x,s.vars)));s.types[m[1]]=m[3];s.constants.add(m[1].toUpperCase());s.pc++;return true;}
+ const activeCaseBlock = s.inlineLine && /^CASE\s+OF\s+/i.test(s.inlineLine.trim()) ? s.caseMap[`inline:${s.pc}`] : (!s.inlineLine ? s.caseMap[s.pc] : null);
+ if(activeCaseBlock){if(s.inlineLine)s.inlineLine=null;const block=activeCaseBlock,v=evaluateExpression(block.expr,s.vars);let chosen;for(const arm of block.arms){if(/^OTHERWISE$/i.test(arm.label)){chosen=arm;break;}const range=arm.label.match(/^(.+?)\s+TO\s+(.+)$/i);if(range){const a=evaluateExpression(range[1],s.vars),b=evaluateExpression(range[2],s.vars);if(v>=a&&v<=b){chosen=arm;break;}}else if(splitTopLevel(arm.label).some(label=>v===evaluateExpression(label,s.vars))){chosen=arm;break;}}if(!chosen){s.pc=block.end+1;return true;}if(!s.caseStack)s.caseStack=[];s.caseStack.push({end:block.end,stop:chosen.stop});if(chosen.inline){s.inlineLine=chosen.inline;s.pc=chosen.start; }else s.pc=chosen.body;return true;}
+ if(s.caseStack?.length&&s.pc>=s.caseStack.at(-1).stop){const topCase=s.caseStack.pop();s.pc=topCase.end+1;return true;}
  if(s.inlineLine){const code=s.inlineLine;s.inlineLine=null;const at=s.pc;const old=s.lines[at];s.lines[at]=code;try{executeInstruction(s);}finally{s.lines[at]=old;}return true;}
- if((m=line.match(/^([A-Za-z]\w*)\s*(?:←|<-)\s*NEW\s+(\w+)\s*\((.*)\)$/i))){const args=splitTopLevel(m[3]).map(x=>evaluateExpression(x,s.vars));s.vars[m[1]]=newObject9618(s,m[2],args);s.types[m[1]]=m[2];s.pc++;return true;}
+ if((m=line.match(/^([A-Za-z]\w*(?:\[.*\]|\.\w+)*)\s*(?:←|<-)\s*NEW\s+(\w+)\s*\((.*)\)$/i))){const args=splitTopLevel(m[3]).map(x=>evaluateExpression(x,s.vars));const obj=newObject9618(s,m[2],args);if(/[.\[]/.test(m[1]))setPath9618(s,m[1],obj);else{const k=findKey9618(s.vars,m[1])||m[1];s.vars[k]=obj;s.types[k]=m[2];}s.pc++;return true;}
  if((m=line.match(/^SUPER\.([A-Za-z]\w*)\s*\((.*)\)$/i))){if(!s.currentObject||!s.currentClass)throw new Error('SUPER outside class method');const parent=s.classes[s.currentClass.toUpperCase()]?.parent;if(!parent)throw new Error('Class has no superclass');invokeMethod9618(s,s.currentObject,m[1],splitTopLevel(m[2]).map(x=>evaluateExpression(x,s.vars)),parent);s.pc++;return true;}
  if((m=line.match(/^([A-Za-z]\w*)\.([A-Za-z]\w*)\s*\((.*)\)$/i))){const obj=resolve9618(s.vars,m[1]);invokeMethod9618(s,obj,m[2],splitTopLevel(m[3]).map(x=>evaluateExpression(x,s.vars)));s.pc++;return true;}
  if((m=line.match(/^CALL\s+SUPER\.([A-Za-z]\w*)\s*\((.*)\)$/i))){if(!s.currentObject||!s.currentClass)throw new Error('SUPER outside class method');const parent=s.classes[s.currentClass.toUpperCase()]?.parent;if(!parent)throw new Error('Class has no superclass');invokeMethod9618(s,s.currentObject,m[1],splitTopLevel(m[2]).filter(Boolean).map(x=>evaluateExpression(x,s.vars)),parent);s.pc++;return true;}
  if((m=line.match(/^CALL\s+([A-Za-z]\w*)\.([A-Za-z]\w*)\s*\((.*)\)$/i))){const obj=resolve9618(s.vars,m[1]);invokeMethod9618(s,obj,m[2],splitTopLevel(m[3]).filter(Boolean).map(x=>evaluateExpression(x,s.vars)));s.pc++;return true;}
- if((m=line.match(/^CALL\s+(\w+)\s*\((.*)\)$/i))){const raw=splitTopLevel(m[2]);if(s.currentObject && classChain9618(s,s.currentObject.__class).some(c=>c.methods[m[1].toUpperCase()]))invokeMethod9618(s,s.currentObject,m[1],raw.filter(Boolean).map(x=>evaluateExpression(x,s.vars)));else invoke9618(s,m[1],raw.filter(Boolean).map(x=>evaluateExpression(x,s.vars)),raw);s.pc++;return true;}
+ if((m=line.match(/^CALL\s+(\w+)\s*\((.*)\)$/i))){const raw=splitTopLevel(m[2]);if(s.currentObject && classChain9618(s,s.currentObject.__class).some(c=>c.methods[m[1].toUpperCase()]))invokeMethod9618(s,s.currentObject,m[1],raw.filter(Boolean).map(x=>evaluateExpression(x,s.vars)));else{if(s.subs[m[1].toUpperCase()]?.kind==='FUNCTION')throw new Error(`Function ${m[1]} cannot be called with CALL; use it in an expression`);invoke9618(s,m[1],raw.filter(Boolean).map(x=>evaluateExpression(x,s.vars)),raw);}s.pc++;return true;}
  if((m=line.match(/^RETURN\s+(.+)$/i))){s.returnValue=evaluateExpression(m[1],s.vars);s.returned=true;s.pc++;return true;}
  if((m=line.match(/^OPENFILE\s+(.+?)\s+FOR\s+(READ|WRITE|APPEND|RANDOM)$/i))){const name=String(evaluateExpression(m[1],s.vars)),mode=m[2].toUpperCase();if(s.openFiles[name])throw new Error('File already open');if(mode==='READ'&&!s.files[name])throw new Error(`File not found: ${name}`);if(mode==='WRITE')s.files[name]=[];if(!s.files[name])s.files[name]=[];s.openFiles[name]={mode,data:s.files[name],position:mode==='APPEND'?s.files[name].length:0};s.pc++;return true;}
  if((m=line.match(/^CLOSEFILE\s+(.+)$/i))){const name=String(evaluateExpression(m[1],s.vars));if(!s.openFiles[name])throw new Error('File is not open');delete s.openFiles[name];s.pc++;return true;}
  if((m=line.match(/^(READFILE|WRITEFILE|SEEK|GETRECORD|PUTRECORD)\s+(.+?)\s*,\s*(.+)$/i))){const op=m[1].toUpperCase(),name=String(evaluateExpression(m[2],s.vars)),f=s.openFiles[name];if(!f)throw new Error(`File not open: ${name}`);if(op==='SEEK'){if(f.mode!=='RANDOM')throw new Error('SEEK requires RANDOM mode');const p=evaluateExpression(m[3],s.vars);if(!Number.isInteger(p)||p<0)throw new Error('Invalid file address');f.position=p;}else if(op==='READFILE'||op==='GETRECORD'){if(f.mode!==(op==='READFILE'?'READ':'RANDOM'))throw new Error('Wrong file mode');if(f.position>=f.data.length||f.data[f.position]===undefined)throw new Error('Read past end of file');setPath9618(s,m[3],clone9618(f.data[f.position++]));}else{if(!['WRITE','APPEND','RANDOM'].includes(f.mode))throw new Error('File not writable');if(op==='PUTRECORD'&&f.mode!=='RANDOM')throw new Error('PUTRECORD requires RANDOM mode');f.data[f.position++]=clone9618(evaluateExpression(m[3],s.vars));}s.pc++;return true;}
- if((m=line.match(/^INPUT\s+([A-Za-z]\w*(?:\[[^\]]+\]|\.\w+)*)$/i))&&(m[1].includes('[')||m[1].includes('.'))){s.pendingInput={name:m[1],line:s.pc};return true;}
- if((m=line.match(/^([A-Za-z]\w*(?:\[[^\]]+\]|\.\w+|\^)+)\s*(?:←|<-)\s*(.+)$/i))){setPath9618(s,m[1],evaluateExpression(m[2],s.vars));s.pc++;return true;}
- if((m=line.match(/^([A-Za-z]\w*)\s*(?:←|<-)\s*(.+)$/i))&&s.vars[m[1]]!==undefined&&!s.types[m[1]]){setPath9618(s,m[1],evaluateExpression(m[2],s.vars));s.pc++;return true;}
- if((m=line.match(/^([A-Za-z]\w*)\s*(?:←|<-)\s*(.+)$/i))&&s.defs&&s.types[m[1]]&&!['INTEGER','REAL','STRING','CHAR','BOOLEAN'].includes(s.types[m[1]].toUpperCase())){setPath9618(s,m[1],evaluateExpression(m[2],s.vars));s.pc++;return true;}
+ if((m=line.match(/^INPUT\s+([A-Za-z]\w*(?:\[.*\]|\.\w+)*)$/i))&&(m[1].includes('[')||m[1].includes('.'))){s.pendingInput={name:m[1],line:s.pc};return true;}
+ if((m=line.match(/^([A-Za-z]\w*(?:\[.*\]|\.\w+|\^)+)\s*(?:←|<-)\s*(.+)$/i))){setPath9618(s,m[1],evaluateExpression(m[2],s.vars));s.pc++;return true;}
+ if((m=line.match(/^([A-Za-z]\w*)\s*(?:←|<-)\s*(.+)$/i))){const vk=findKey9618(s.vars,m[1]),tk=findKey9618(s.types,m[1]);if(vk&&s.vars[vk]!==undefined&&!tk){setPath9618(s,vk,evaluateExpression(m[2],s.vars));s.pc++;return true;}if(s.defs&&tk&&!['INTEGER','REAL','STRING','CHAR','BOOLEAN'].includes(s.types[tk].toUpperCase())){setPath9618(s,vk||m[1],evaluateExpression(m[2],s.vars));s.pc++;return true;}}
  return false;}
 executeInstruction=function(s){if(s.done)return;while(s.pc<s.lines.length&&!s.lines[s.pc].trim())s.pc++;if(s.pc>=s.lines.length){s.done=true;return;}const prior=active9618;active9618=s;try{if(runAdvanced9618(s))return;baseExecuteInstruction(s);}catch(e){throwRuntime(s,e.message||String(e));}finally{active9618=prior;}};
 const oldDisplay9618=displayValue;
@@ -1238,8 +1271,10 @@ outputTerminal.addEventListener('click', (event) => {
 function acceptProgramInput(rawValue) {
   const { name } = interpreterState.pendingInput;
   const baseName = name.match(/^[A-Za-z_]\w*/)?.[0] || name;
-  const baseValue = interpreterState.vars[Object.keys(interpreterState.vars).find(k => k.toUpperCase() === baseName.toUpperCase()) || baseName];
-  const type = baseValue?.__array && name.includes('[') ? baseValue.elementType.toUpperCase() : (interpreterState.types[name] || 'STRING').toUpperCase();
+  const varKey = findKey9618(interpreterState.vars, baseName) || baseName;
+  const baseValue = interpreterState.vars[varKey];
+  const typeKey = findKey9618(interpreterState.types, baseName) || baseName;
+  const type = (baseValue?.__array && name.includes('[') ? baseValue.elementType : (interpreterState.types[typeKey] || 'STRING')).toUpperCase();
   let value = rawValue;
   if (type === 'INTEGER') {
     value = /^[-+]?\d+$/.test(rawValue.trim()) ? Number(rawValue) : NaN;
@@ -1255,7 +1290,7 @@ function acceptProgramInput(rawValue) {
     if (!['TRUE', 'FALSE'].includes(normalized)) throw new Error(`${name} expects TRUE or FALSE`);
     value = normalized === 'TRUE';
   }
-  if(name.includes('[')||name.includes('.'))setPath9618(interpreterState,name,value);else interpreterState.vars[name] = validateType(type, value, name);
+  if(name.includes('[')||name.includes('.'))setPath9618(interpreterState,name,value);else interpreterState.vars[varKey] = validateType(type, value, name);
   if (!interpreterState.inputHistory) interpreterState.inputHistory = [];
   interpreterState.inputHistory.push({name: resolvedInputLabel(name, interpreterState), value: rawValue, outputIndex: interpreterState.output.length});
   interpreterState.pc += 1;
@@ -1309,11 +1344,40 @@ function preflight9618(source) {
   // Gather declared symbols first so forward references in subprograms are not
   // incorrectly classified as undeclared identifiers during live analysis.
   const declared = new Map();
-  for (const raw of lines) {
-    const line = raw.trim();
-    const declaration = line.match(/^DECLARE\s+(.+?)\s*:\s*(INTEGER|REAL|BOOLEAN|STRING|CHAR)\s*$/i);
-    if (declaration) for (const name of declaration[1].split(',')) {
-      if (/^[A-Za-z_]\w*$/.test(name.trim())) declared.set(name.trim().toUpperCase(), declaration[2].toUpperCase());
+  const enumValues = new Set();
+  const classFields = new Set();
+  const inType = [], inClass = [];
+  let typeDepth = 0, classDepth = 0;
+  for (let i = 0; i < lines.length; i++) {
+    const t = lines[i].trim();
+    if (/^TYPE\s+\w+$/i.test(t)) typeDepth++;
+    inType[i] = typeDepth > 0;
+    if (/^ENDTYPE$/i.test(t)) typeDepth = Math.max(0, typeDepth - 1);
+    if (/^CLASS\s+/i.test(t)) classDepth++;
+    inClass[i] = classDepth > 0;
+    if (/^ENDCLASS$/i.test(t)) classDepth = Math.max(0, classDepth - 1);
+  }
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i].trim();
+    const enumDef = line.match(/^TYPE\s+\w+\s*=\s*\((.+)\)$/i);
+    if (enumDef) {
+      for (const val of splitTopLevel(enumDef[1])) {
+        if (/^[A-Za-z_]\w*$/.test(val.trim())) enumValues.add(val.trim().toUpperCase());
+      }
+    }
+    const setDefine = line.match(/^DEFINE\s+([A-Za-z_]\w*)\s*\(.*\)\s*:\s*\w+$/i);
+    if (setDefine) declared.set(setDefine[1].toUpperCase(), 'SET');
+    if (inClass[i]) {
+      const cf = line.match(/^(?:(?:PUBLIC|PRIVATE)\s+)?(?:DECLARE\s+)?([A-Za-z_]\w*(?:\s*,\s*[A-Za-z_]\w*)*)\s*:\s*(?:ARRAY\s*\[[^\]]+\]\s+OF\s+\w+|\w+)$/i);
+      if (cf) for (const name of cf[1].split(',')) {
+        if (/^[A-Za-z_]\w*$/.test(name.trim())) classFields.add(name.trim().toUpperCase());
+      }
+    }
+    if (!inType[i] && !inClass[i]) {
+      const declaration = line.match(/^DECLARE\s+(.+?)\s*:\s*(.+)$/i);
+      if (declaration) for (const name of declaration[1].split(',')) {
+        if (/^[A-Za-z_]\w*$/.test(name.trim())) declared.set(name.trim().toUpperCase(), declaration[2].trim().toUpperCase());
+      }
     }
     const constant = line.match(/^CONSTANT\s+([A-Za-z_]\w*)\s*(?:=|<-|<--)\s*/i);
     if (constant) declared.set(constant[1].toUpperCase(), 'CONSTANT');
@@ -1349,7 +1413,7 @@ function preflight9618(source) {
     if (assignment) {
       const lhs = assignment[1].toUpperCase();
       const rhs = assignment[2].toUpperCase();
-      if (rhs !== 'TRUE' && rhs !== 'FALSE' && !declared.has(rhs)) {
+      if (rhs !== 'TRUE' && rhs !== 'FALSE' && !declared.has(rhs) && !enumValues.has(rhs) && !(inClass[i] && classFields.has(rhs))) {
         const error = new Error(`Variable '${assignment[2]}' is not declared when accessing`);
         error.sourceLine = i;
         error.name = 'NameError';
@@ -1418,27 +1482,33 @@ function preflight9618(source) {
 // dynamic values are checked at runtime rather than guessed at edit time.
 function semanticPreflight9618(source) {
   const lines = source.split(/\r?\n/);
-  const inClass=[];let classDepth=0;
-  for(let i=0;i<lines.length;i++){const t=lines[i].trim();if(/^CLASS\s+/i.test(t))classDepth++;inClass[i]=classDepth>0;if(/^ENDCLASS$/i.test(t))classDepth=Math.max(0,classDepth-1);}
+  const inClass=[], inType=[]; let classDepth=0, typeDepth=0;
+  for(let i=0;i<lines.length;i++){const t=lines[i].trim();if(/^CLASS\s+/i.test(t))classDepth++;inClass[i]=classDepth>0;if(/^ENDCLASS$/i.test(t))classDepth=Math.max(0,classDepth-1);if(/^TYPE\s+\w+$/i.test(t))typeDepth++;inType[i]=typeDepth>0;if(/^ENDTYPE$/i.test(t))typeDepth=Math.max(0,typeDepth-1);}
   const scopes = [{start:0,end:lines.length, symbols:new Map(), kind:'GLOBAL'}];
   const fail = (line, kind, message) => {const e=new Error(message);e.sourceLine=line;e.name=kind;throw e;};
   const functions = new Map();
+  const enumValues = new Set();
   let active=null;
   for(let i=0;i<lines.length;i++) {
-    const t=lines[i].trim();if(inClass[i])continue;
+    const t=lines[i].trim();if(inClass[i]||inType[i])continue;
+    const enumDef=t.match(/^TYPE\s+\w+\s*=\s*\((.+)\)$/i);
+    if(enumDef){for(const val of splitTopLevel(enumDef[1])){if(/^[A-Za-z_]\w*$/.test(val.trim()))enumValues.add(val.trim().toUpperCase());}continue;}
+    const setDefine=t.match(/^DEFINE\s+([A-Za-z_]\w*)\s*\(.*\)\s*:\s*([A-Za-z_]\w*)$/i);
+    if(setDefine){scopes[0].symbols.set(setDefine[1].toUpperCase(),setDefine[2].toUpperCase());continue;}
     const h=t.match(/^(FUNCTION|PROCEDURE)\s+([A-Za-z]\w*)\s*\((.*)\)(?:\s+RETURNS\s+([A-Za-z]\w*))?$/i);
     if(h){
       if(active)continue; // class methods are handled by the runtime's own block parser
-      const params=splitTopLevel(h[3]).filter(Boolean);
+      const parsedParams=parseParams9618(h[3]);
+      if(h[1].toUpperCase()==='FUNCTION'&&parsedParams.some(p=>p.byref))fail(i,'SyntaxError',`Parameters should not be passed BYREF to FUNCTION ${h[2]}`);
       if(functions.has(h[2].toUpperCase()))fail(i,'NameError',`Duplicate subprogram ${h[2]}`);
       const local={start:i+1,end:lines.length,symbols:new Map(),kind:h[1].toUpperCase(),name:h[2]};
-      parseParams9618(h[3]).forEach(param=>local.symbols.set(param.name.toUpperCase(),param.type.toUpperCase()));
-      functions.set(h[2].toUpperCase(),{arity:parseParams9618(h[3]).length,kind:local.kind});scopes.push(local);active=local;
+      parsedParams.forEach(param=>local.symbols.set(param.name.toUpperCase(),param.type.toUpperCase()));
+      functions.set(h[2].toUpperCase(),{arity:parsedParams.length,kind:local.kind});scopes.push(local);active=local;
     } else if(active && new RegExp('^END'+active.kind+'$','i').test(t)){active.end=i;active=null;}
   }
   const declaration=/^DECLARE\s+(.+?)\s*:\s*(.+)$/i;
   for(let i=0;i<lines.length;i++){
-    const t=lines[i].trim(),m=t.match(declaration);if(inClass[i])continue;
+    const t=lines[i].trim(),m=t.match(declaration);if(inClass[i]||inType[i])continue;
     if(!m)continue;
     const scope=scopes.findLast(x=>i>=x.start&&i<x.end)||scopes[0];
     for(const raw of m[1].split(',')){
@@ -1449,11 +1519,11 @@ function semanticPreflight9618(source) {
     }
   }
   for(let i=0;i<lines.length;i++){
-    if(inClass[i])continue;
+    if(inClass[i]||inType[i])continue;
     const loop=lines[i].trim().match(/^FOR\s+([A-Za-z]\w*)\s*(?:<--|<-|←)/i);
     if(loop){const scope=scopes.findLast(x=>i>=x.start&&i<x.end)||scopes[0];if(!scope.symbols.has(loop[1].toUpperCase()))scope.symbols.set(loop[1].toUpperCase(),'INTEGER');}
     const constant=lines[i].trim().match(/^CONSTANT\s+([A-Za-z]\w*)\s*(?:=|<--|<-|←)/i);
-    if(constant)scopes[0].symbols.set(constant[1].toUpperCase(),'CONSTANT');
+    if(constant){const scope=scopes.findLast(x=>i>=x.start&&i<x.end)||scopes[0];scope.symbols.set(constant[1].toUpperCase(),'CONSTANT');}
   }
   // Global declarations should remain visible inside functions; locals shadow globals.
   const typeAt=(i,name)=>{const scope=scopes.findLast(x=>i>=x.start&&i<x.end);return scope?.symbols.get(name.toUpperCase())||scopes[0].symbols.get(name.toUpperCase());};
@@ -1485,14 +1555,14 @@ function semanticPreflight9618(source) {
           if(functions.get(t.value).kind==='PROCEDURE')fail(i,'TypeError',`Procedure ${t.raw} cannot be used as a value`);
         }
       }else if(k>0&&tokens[k-1].value==='.')continue;
-      else if(!typeAt(i,t.raw)&&!functions.has(t.value))fail(i,'NameError',`Variable '${t.raw}' is not declared when accessing`);
+      else if(!typeAt(i,t.raw)&&!functions.has(t.value)&&!enumValues.has(t.value))fail(i,'NameError',`Variable '${t.raw}' is not declared when accessing`);
     }
     if(stack.length)fail(i,'SyntaxError','Unclosed expression delimiter');
     const significant=tokens.filter(x=>x.type!=='eof');
     if(significant.length&&significant.at(-1).type==='op'&&['+','-','*','/','=','<','>','<=','>=','<>'].includes(significant.at(-1).value) || significant.length&&significant.at(-1).type==='word'&&['DIV','MOD','AND','OR'].includes(significant.at(-1).value))fail(i,'SyntaxError','Incomplete expression');
   }
   for(let i=0;i<lines.length;i++){
-    const t=lines[i].trim();if(inClass[i]||!t||t.startsWith('//'))continue;
+    const t=lines[i].trim();if(inClass[i]||inType[i]||!t||t.startsWith('//'))continue;
     const assign=t.match(/^([A-Za-z]\w*)\s*(?:<--|<-|←)\s*(.+)$/);
     if(assign){
       const type=typeAt(i,assign[1]);if(!type)fail(i,'NameError',`Variable '${assign[1]}' is not declared`);
@@ -1510,7 +1580,7 @@ function semanticPreflight9618(source) {
     if(out){for(const part of splitTopLevel(out[1]))scanExpression(part,i);continue;}
     const ret=t.match(/^RETURN\s+(.+)$/i);if(ret){scanExpression(ret[1],i);continue;}
     const call=t.match(/^CALL\s+([A-Za-z]\w*)\s*\((.*)\)$/i);
-    if(call){const f=functions.get(call[1].toUpperCase());if(f){const args=splitTopLevel(call[2]).filter(Boolean);if(args.length!==f.arity)fail(i,'TypeError',`${call[1]} expects ${f.arity} arguments, got ${args.length}`);for(const arg of args)scanExpression(arg,i);}continue;}
+    if(call){const f=functions.get(call[1].toUpperCase());if(f){if(f.kind==='FUNCTION')fail(i,'TypeError',`Function ${call[1]} cannot be called with CALL; use it in an expression`);const args=splitTopLevel(call[2]).filter(Boolean);if(args.length!==f.arity)fail(i,'TypeError',`${call[1]} expects ${f.arity} arguments, got ${args.length}`);for(const arg of args)scanExpression(arg,i);}continue;}
     const index=t.match(/^([A-Za-z]\w*)\s*\[([^\]]+)\]/);
     if(index){const ty=typeAt(i,index[1]);if(ty&&/^ARRAY\s*\[/.test(ty)){const b=ty.match(/^ARRAY\s*\[([^\]]+)\]/);if(b){const ranges=splitTopLevel(b[1]).map(x=>x.split(':').map(Number));const indices=splitTopLevel(index[2]);indices.forEach((x,j)=>{if(/^-?\d+$/.test(x.trim())&&ranges[j]&&(Number(x)<ranges[j][0]||Number(x)>ranges[j][1]))fail(i,'IndexError',`Array index ${x} outside [${ranges[j].join(':')}]`);});}}}
   }
@@ -1560,6 +1630,7 @@ function structuralPreflight9618(source) {
     if(caseArm){
       const inline = caseArm[2].trim();
       if((m=inline.match(/^IF\s+(.+)\s+THEN$/i))){parseExpressionSyntax9618(m[1],i);push('IF',i);continue;}
+      if(/^CASE\s+OF\s+.+$/i.test(inline)){push('CASE',i);continue;}
       if(!inline)continue;
       // Other one-line CASE arm bodies are handled by the execution parser.
       continue;
